@@ -281,6 +281,7 @@ export function sanitizeValbrumeMapData(input: unknown): ValbrumeMapData {
             labelOffsetX: clampNum(b.labelOffsetX, -220, 220, 0),
             labelOffsetY: clampNum(b.labelOffsetY, -220, 220, -34),
             ...(residentialAddresses && residentialAddresses.length > 0 ? { residentialAddresses } : {}),
+            ...(b.isOccupied ? { isOccupied: true } : {}),
             isHidden: Boolean(b.isHidden),
             isProvisional: Boolean(b.isProvisional),
             ...(cleanStr(b.revealEditionLabel, 100) ? { revealEditionLabel: cleanStr(b.revealEditionLabel, 100) } : {}),
@@ -424,7 +425,17 @@ export function stripHiddenValbrumeEntities(mapData: ValbrumeMapData): ValbrumeM
     if (b.isProvisional) {
       publicBuildings.push(maskProvisionalBuildingAsHabitation(b));
     } else if (!b.isHidden) {
-      publicBuildings.push(b);
+      if (b.category === 'habitation') {
+        const { isOccupied: _omitOcc, details, ...rest } = b;
+        const cleanDetails = { ...details };
+        delete cleanDetails.characterName;
+        publicBuildings.push({
+          ...rest,
+          details: cleanDetails,
+        });
+      } else {
+        publicBuildings.push(b);
+      }
       if (b.isClickable) publicClickableBuildingIds.add(b.id);
     }
   }
@@ -1015,6 +1026,7 @@ export function getValbrumeHabitationAddresses(b: ValbrumeBuilding): string[] {
  */
 export function isValbrumeHabitationUsed(b: ValbrumeBuilding): boolean {
   if (b.category !== 'habitation') return false;
+  if (b.isOccupied) return true;
   if (b.details?.characterName?.trim()) return true;
   if (b.details?.summary?.trim()) return true;
   if (b.details?.description?.trim()) return true;

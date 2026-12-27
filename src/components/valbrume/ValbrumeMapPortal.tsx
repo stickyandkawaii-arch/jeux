@@ -252,7 +252,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
     return () => {
       active = false;
     };
-  }, [isAdmin]);
+  }, [isAdmin, firebaseAdminEmail]);
 
   const isEditingCanvas = isAdmin && editMode && !previewAsVisitor;
 
@@ -552,16 +552,52 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
     setSelectedEntity(entity);
   };
 
+  const isVerifiedAdmin = isAdmin && isAdminEmail(firebaseAdminEmail);
+  const canManageAdminHabitations = isVerifiedAdmin && !previewAsVisitor;
+
   // Which map dataset is currently rendered on screen
   const renderedMap = useMemo(() => {
+    const mergeAdminHabitationPrivacy = (
+      publicBase: ValbrumeMapData,
+      adminSource: ValbrumeMapData
+    ): ValbrumeMapData => {
+      const privateById = new Map<string, { isOccupied?: boolean; characterName?: string }>();
+      for (const b of adminSource.buildings) {
+        if (b.category !== 'habitation') continue;
+        const charName = b.details?.characterName?.trim();
+        if (b.isOccupied || charName) {
+          privateById.set(b.id, {
+            ...(b.isOccupied ? { isOccupied: true } : {}),
+            ...(charName ? { characterName: charName } : {}),
+          });
+        }
+      }
+      if (privateById.size === 0) return publicBase;
+      return {
+        ...publicBase,
+        buildings: publicBase.buildings.map((b) => {
+          const priv = privateById.get(b.id);
+          if (!priv) return b;
+          return {
+            ...b,
+            ...(priv.isOccupied ? { isOccupied: true } : {}),
+            ...(priv.characterName
+              ? { details: { ...b.details, characterName: priv.characterName } }
+              : {}),
+          };
+        }),
+      };
+    };
+
     if (isAdmin && editMode) {
       return previewAsVisitor ? stripHiddenValbrumeEntities(draftMap) : draftMap;
     }
     if (isAdmin && pageDirectEdit) {
-      return stripHiddenValbrumeEntities(draftMap);
+      const base = stripHiddenValbrumeEntities(draftMap);
+      return canManageAdminHabitations ? mergeAdminHabitationPrivacy(base, draftMap) : base;
     }
-    return liveMap;
-  }, [isAdmin, editMode, pageDirectEdit, previewAsVisitor, draftMap, liveMap]);
+    return canManageAdminHabitations ? mergeAdminHabitationPrivacy(liveMap, draftMap) : liveMap;
+  }, [isAdmin, editMode, pageDirectEdit, previewAsVisitor, canManageAdminHabitations, draftMap, liveMap]);
 
   // Live collision & overlap quality audit for admin editor (evaluates visible public map layout)
   const auditIssues = useMemo(
@@ -595,7 +631,9 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
         b.details.description,
         b.details.businessName,
         b.details.businessType,
-        b.details.characterName,
+        ...(b.category !== 'habitation' || canManageAdminHabitations
+          ? [b.details.characterName]
+          : []),
       ]
         .filter(Boolean)
         .join(' ')
@@ -650,7 +688,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
     }
 
     return hits.slice(0, 10);
-  }, [renderedMap, searchQuery, isEditingCanvas]);
+  }, [renderedMap, searchQuery, isEditingCanvas, canManageAdminHabitations]);
 
   const highlightedIds = useMemo(() => {
     const set = new Set<string>();
@@ -671,7 +709,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
   );
 
   const effectiveAdminHabOverlay: 'off' | 'used' | 'free' | 'both' =
-    isAdmin && !previewAsVisitor ? adminHabOverlay : 'off';
+    canManageAdminHabitations ? adminHabOverlay : 'off';
 
   const normalizedUserEmail = (currentUserEmail || auth.currentUser?.email || '').trim().toLowerCase();
   const currentUserUid = auth.currentUser?.uid || '';
@@ -699,7 +737,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
 
   const assignedByBuildingId = useMemo(() => {
     const map = new Map<string, ShopSubscription>();
-    if (!isAdmin || previewAsVisitor) return map;
+    if (!canManageAdminHabitations) return map;
     subscriptions.forEach((sub) => {
       if (sub.valbrumeBuildingId) {
         const existing = map.get(sub.valbrumeBuildingId);
@@ -711,7 +749,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
       }
     });
     return map;
-  }, [subscriptions, isAdmin, previewAsVisitor]);
+  }, [subscriptions, canManageAdminHabitations]);
 
   const assignedBuildingIds = useMemo(
     () => new Set<string>(assignedByBuildingId.keys()),
@@ -719,9 +757,9 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
   );
 
   const unassignedSubscribers = useMemo(() => {
-    if (!isAdmin || previewAsVisitor) return [];
+    if (!canManageAdminHabitations) return [];
     return subscriptions.filter((sub) => !sub.valbrumeBuildingId);
-  }, [subscriptions, isAdmin, previewAsVisitor]);
+  }, [subscriptions, canManageAdminHabitations]);
 
   const unassignedActiveCount = useMemo(
     () => unassignedSubscribers.filter((s) => s.status === 'active' || s.status === 'paused').length,
@@ -839,6 +877,36 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
     setAssignToast({
       tone: 'success',
       text: `Maison libérée (${sub.customer?.fullName || sub.customerEmail} n’est plus rattaché à ce bâtiment).`,
+    });
+  };
+
+  const handleToggleBuildingOccupied = async (occupied: boolean) => {
+    if (!activeBuilding) return;
+    const buildingId = activeBuilding.id;
+    const patchBuilding = (b: ValbrumeBuilding): ValbrumeBuilding => {
+      if (b.id !== buildingId) return b;
+      const next = { ...b };
+      if (occupied) next.isOccupied = true;
+      else delete next.isOccupied;
+      return next;
+    };
+    const nextDraft: ValbrumeMapData = {
+      ...draftMap,
+      buildings: draftMap.buildings.map(patchBuilding),
+    };
+    setDraftMap(nextDraft);
+    setHasUnpublishedChanges(true);
+    setActiveBuilding((prev) => (prev && prev.id === buildingId ? patchBuilding(prev) : prev));
+    try {
+      await saveValbrumeDraft(nextDraft);
+    } catch {
+      // Keep UI updated even if background draft sync hits a transient error
+    }
+    setAssignToast({
+      tone: 'success',
+      text: occupied
+        ? 'Maison marquée comme occupée (sans nom).'
+        : 'Maison marquée comme libre.',
     });
   };
 
@@ -1610,23 +1678,25 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
             {/* Admin Direct Page Edit ("Modifier la page") & Map Visual Editor Toggle */}
             {isAdmin && (
               <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setAdminHabOverlay((prev) => (prev === 'off' ? 'both' : 'off'))
-                  }
-                  title="Mettre en évidence les habitations occupées et libres sur le plan (admin)"
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap ${
-                    effectiveAdminHabOverlay !== 'off'
-                      ? 'bg-[#2E7D5B] text-white border-[#174B35] hover:bg-[#24664A]'
-                      : 'bg-white text-[#21463A] border-[#D4E0DC] hover:bg-[#EEF6F3]'
-                  }`}
-                >
-                  <Home className={`w-3.5 h-3.5 ${effectiveAdminHabOverlay !== 'off' ? 'text-[#E1F3EB]' : 'text-[#2E7D5B]'}`} />
-                  <span>
-                    Habitations ({habitationStats.used}/{habitationStats.total})
-                  </span>
-                </button>
+                {isVerifiedAdmin && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setAdminHabOverlay((prev) => (prev === 'off' ? 'both' : 'off'))
+                    }
+                    title="Mettre en évidence les habitations occupées et libres sur le plan (admin)"
+                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                      effectiveAdminHabOverlay !== 'off'
+                        ? 'bg-[#2E7D5B] text-white border-[#174B35] hover:bg-[#24664A]'
+                        : 'bg-white text-[#21463A] border-[#D4E0DC] hover:bg-[#EEF6F3]'
+                    }`}
+                  >
+                    <Home className={`w-3.5 h-3.5 ${effectiveAdminHabOverlay !== 'off' ? 'text-[#E1F3EB]' : 'text-[#2E7D5B]'}`} />
+                    <span>
+                      Habitations ({habitationStats.used}/{habitationStats.total})
+                    </span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -2090,8 +2160,8 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                 highlightedIds={highlightedIds}
                 auditIssueEntityIds={isEditingCanvas ? auditIssueEntityIds : undefined}
                 adminHabitationOverlay={effectiveAdminHabOverlay}
-                assignedBuildingIds={isAdmin && !previewAsVisitor ? assignedBuildingIds : undefined}
-                isAdminHabitationInteractive={isAdmin && !previewAsVisitor && !isEditingCanvas}
+                assignedBuildingIds={canManageAdminHabitations ? assignedBuildingIds : undefined}
+                isAdminHabitationInteractive={canManageAdminHabitations && !isEditingCanvas}
                 myHomeBuildingId={myHomeBuildingId}
                 drawingPoints={drawingPoints}
                 onSelectBuilding={(b) => {
@@ -2273,8 +2343,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                   isMyHome={activeBuildingIsMyHome}
                   myHomeAddress={activeBuildingIsMyHome ? myAssignedSubscription?.valbrumeAddress : undefined}
                   adminAssignSlot={
-                    isAdmin &&
-                    !previewAsVisitor &&
+                    canManageAdminHabitations &&
                     activeBuilding?.category === 'habitation' &&
                     onSaveSubscription ? (
                       <ValbrumeHabitationAssignCard
@@ -2285,6 +2354,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                         onAssign={handleAssignSubscriberToBuilding}
                         onUpdateAddress={handleUpdateAssignedBuildingAddress}
                         onUnassign={handleUnassignSubscriberFromBuilding}
+                        onToggleOccupied={handleToggleBuildingOccupied}
                       />
                     ) : undefined
                   }
@@ -2542,8 +2612,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                 isMyHome={activeBuildingIsMyHome}
                 myHomeAddress={activeBuildingIsMyHome ? myAssignedSubscription?.valbrumeAddress : undefined}
                 adminAssignSlot={
-                  isAdmin &&
-                  !previewAsVisitor &&
+                  canManageAdminHabitations &&
                   activeBuilding?.category === 'habitation' &&
                   onSaveSubscription ? (
                     <ValbrumeHabitationAssignCard
@@ -2554,6 +2623,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                       onAssign={handleAssignSubscriberToBuilding}
                       onUpdateAddress={handleUpdateAssignedBuildingAddress}
                       onUnassign={handleUnassignSubscriberFromBuilding}
+                      onToggleOccupied={handleToggleBuildingOccupied}
                     />
                   ) : undefined
                 }

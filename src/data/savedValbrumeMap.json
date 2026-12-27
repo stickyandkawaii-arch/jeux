@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "updatedAt": 1798306961439,
-  "publishedAt": 1798306961439,
+  "updatedAt": 1798358337471,
+  "publishedAt": 1798358337471,
   "meta": {
     "title": "VALBRUME",
     "subtitle": "Plan touristique et communal",
@@ -1252,11 +1252,11 @@
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "2, avenue Roger Rougemont",
         "summary": "Tour horloge emblématique du village de Valbrume.",
         "description": "Repère familier visible depuis les ruelles du bourg, le Beffroi veille sur Valbrume entre les maisons anciennes et la rue des Tilleuls.",
         "businessName": "Le Beffroi",
-        "businessType": "Monument du village",
-        "address": "2, avenue Roger Rougemont"
+        "businessType": "Monument du village"
       }
     },
     {
@@ -1293,10 +1293,10 @@
       "id": "bldg-poste",
       "name": "La Poste",
       "mapLabel": "La Poste",
-      "category": "landmark",
+      "category": "commerce",
       "shape": "l_shape",
-      "x": 700,
-      "y": 601,
+      "x": 667,
+      "y": 592,
       "width": 48,
       "height": 28,
       "rotation": 12,
@@ -1312,9 +1312,9 @@
       "isHidden": false,
       "isProvisional": false,
       "details": {
-        "address": "8, avenue de la Gare",
+        "address": "4, avenue de la Gare",
         "summary": "Bureau de poste du village, à quelques pas de la Gare.",
-        "description": "Au 8, avenue de la Gare, La Poste de Valbrume assure le départ des lettres, cartes postales et envois du Club Sticky.",
+        "description": "Au 4, avenue de la Gare, La Poste de Valbrume assure le départ des lettres, cartes postales et envois du Club Sticky.",
         "businessName": "La Poste",
         "businessType": "Service postal",
         "linkUrl": "/poste",
@@ -1344,9 +1344,9 @@
       "isHidden": false,
       "isProvisional": false,
       "details": {
-        "address": "12, avenue de la Gare",
+        "address": "22, avenue de la Gare",
         "summary": "Petite gare rurale reliée à la vallée, voisine de La Poste.",
-        "description": "Située au 12, avenue de la Gare et directement longée par la voie ferrée, la Gare de Valbrume accueille les voyageurs venus découvrir le village.",
+        "description": "Située au 22, avenue de la Gare et directement longée par la voie ferrée, la Gare de Valbrume accueille les voyageurs venus découvrir le village.",
         "businessName": "Gare de Valbrume",
         "businessType": "Transport"
       }
@@ -1354,7 +1354,7 @@
     {
       "id": "bldg-salon-brumes",
       "name": "Le Salon des Brumes",
-      "mapLabel": "Le Salon\ndes Brumes",
+      "mapLabel": "Le Salon des Brumes",
       "category": "commerce",
       "shape": "rect",
       "x": 874,
@@ -1477,7 +1477,7 @@
     {
       "id": "bldg-salle-communale",
       "name": "Salle communale",
-      "mapLabel": "Salle\ncommunale",
+      "mapLabel": "Salle communale",
       "category": "landmark",
       "shape": "rect",
       "x": 340,
@@ -1497,11 +1497,11 @@
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "6, ruelle de la vallée",
         "summary": "Salle communale de Valbrume, proche de la place du Village.",
         "description": "Située à deux pas de la place du Village, la Salle communale accueille les assemblées, ateliers et fêtes du village tout au long de l’année.",
         "businessName": "Salle communale",
-        "businessType": "Équipement communal",
-        "address": "6, ruelle de la vallée"
+        "businessType": "Équipement communal"
       }
     },
     {
@@ -1995,7 +1995,8 @@
       "details": {
         "address": "8, rue des Platanes",
         "summary": "",
-        "description": ""
+        "description": "",
+        "characterName": "Élise Morille"
       }
     },
     {
@@ -2316,7 +2317,8 @@
       "details": {
         "address": "8, avenue des Tilleuls",
         "summary": "",
-        "description": ""
+        "description": "",
+        "characterName": "Alexia, Marc et Thomas Tumal"
       }
     },
     {
@@ -2511,16 +2513,17 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "3, rue des roses"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "3, rue des roses",
         "summary": "",
         "description": "",
-        "address": "3, rue des roses"
-      },
-      "residentialAddresses": [
-        "3, rue des roses"
-      ]
+        "characterName": "Juliette Mercier et Théodore Laurent"
+      }
     },
     {
       "id": "bldg-hab-038",
@@ -2540,16 +2543,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "1, rue des roses"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "1, rue des roses",
         "summary": "",
-        "description": "",
-        "address": "1, rue des roses"
-      },
-      "residentialAddresses": [
-        "1, rue des roses"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-039",
@@ -2569,16 +2572,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "2, rue des roses"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "2, rue des roses",
         "summary": "",
-        "description": "",
-        "address": "2, rue des roses"
-      },
-      "residentialAddresses": [
-        "2, rue des roses"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-040",
@@ -2598,16 +2601,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "2, ruelle de la vallée"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "2, ruelle de la vallée",
         "summary": "",
-        "description": "",
-        "address": "2, ruelle de la vallée"
-      },
-      "residentialAddresses": [
-        "2, ruelle de la vallée"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-041",
@@ -2627,16 +2630,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "4, ruelle de la vallée"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "4, ruelle de la vallée",
         "summary": "",
-        "description": "",
-        "address": "4, ruelle de la vallée"
-      },
-      "residentialAddresses": [
-        "4, ruelle de la vallée"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-042",
@@ -2656,16 +2659,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "1, ruelle de la vallée"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "1, ruelle de la vallée",
         "summary": "",
-        "description": "",
-        "address": "1, ruelle de la vallée"
-      },
-      "residentialAddresses": [
-        "1, ruelle de la vallée"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-043",
@@ -2685,16 +2688,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "3, ruelle de la vallée"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "3, ruelle de la vallée",
         "summary": "",
-        "description": "",
-        "address": "3, ruelle de la vallée"
-      },
-      "residentialAddresses": [
-        "3, ruelle de la vallée"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-044",
@@ -2714,16 +2717,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "5, ruelle de la vallée"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "5, ruelle de la vallée",
         "summary": "",
-        "description": "",
-        "address": "5, ruelle de la vallée"
-      },
-      "residentialAddresses": [
-        "5, ruelle de la vallée"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-045",
@@ -2743,16 +2746,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "7, ruelle de la vallée"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "7, ruelle de la vallée",
         "summary": "",
-        "description": "",
-        "address": "7, ruelle de la vallée"
-      },
-      "residentialAddresses": [
-        "7, ruelle de la vallée"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-046",
@@ -2772,16 +2775,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "11, ruelle de la vallée"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "11, ruelle de la vallée",
         "summary": "",
-        "description": "",
-        "address": "11, ruelle de la vallée"
-      },
-      "residentialAddresses": [
-        "11, ruelle de la vallée"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-047",
@@ -2801,16 +2804,17 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "13, ruelle de la vallée"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "13, ruelle de la vallée",
         "summary": "",
         "description": "",
-        "address": "13, ruelle de la vallée"
-      },
-      "residentialAddresses": [
-        "13, ruelle de la vallée"
-      ]
+        "characterName": "Camille, Victor et Lucien Morel"
+      }
     },
     {
       "id": "bldg-hab-048",
@@ -2830,16 +2834,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "15, ruelle de la vallée"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "15, ruelle de la vallée",
         "summary": "",
-        "description": "",
-        "address": "15, ruelle de la vallée"
-      },
-      "residentialAddresses": [
-        "15, ruelle de la vallée"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-049",
@@ -2859,16 +2863,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "17, ruelle de la vallée"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "17, ruelle de la vallée",
         "summary": "",
-        "description": "",
-        "address": "17, ruelle de la vallée"
-      },
-      "residentialAddresses": [
-        "17, ruelle de la vallée"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-050",
@@ -2888,16 +2892,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "19, ruelle de la vallée"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "19, ruelle de la vallée",
         "summary": "",
-        "description": "",
-        "address": "19, ruelle de la vallée"
-      },
-      "residentialAddresses": [
-        "19, ruelle de la vallée"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-051",
@@ -2917,16 +2921,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "1, route des pins"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "1, route des pins",
         "summary": "",
-        "description": "",
-        "address": "1, route des pins"
-      },
-      "residentialAddresses": [
-        "1, route des pins"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-052",
@@ -2946,16 +2950,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "1, sentier des fleurs"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "1, sentier des fleurs",
         "summary": "",
-        "description": "",
-        "address": "1, sentier des fleurs"
-      },
-      "residentialAddresses": [
-        "1, sentier des fleurs"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-053",
@@ -2975,16 +2979,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "3, sentier des fleurs"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "3, sentier des fleurs",
         "summary": "",
-        "description": "",
-        "address": "3, sentier des fleurs"
-      },
-      "residentialAddresses": [
-        "3, sentier des fleurs"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-054",
@@ -3004,16 +3008,17 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "7, sentier des fleurs"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "7, sentier des fleurs",
         "summary": "",
         "description": "",
-        "address": "7, sentier des fleurs"
-      },
-      "residentialAddresses": [
-        "7, sentier des fleurs"
-      ]
+        "characterName": "Manon, Étienne et Alice Lefèvre"
+      }
     },
     {
       "id": "bldg-hab-055",
@@ -3033,16 +3038,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "9, sentier des fleurs"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "9, sentier des fleurs",
         "summary": "",
-        "description": "",
-        "address": "9, sentier des fleurs"
-      },
-      "residentialAddresses": [
-        "9, sentier des fleurs"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-056",
@@ -3062,16 +3067,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "11, sentier des fleurs"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "11, sentier des fleurs",
         "summary": "",
-        "description": "",
-        "address": "11, sentier des fleurs"
-      },
-      "residentialAddresses": [
-        "11, sentier des fleurs"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-057",
@@ -3091,21 +3096,21 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "13, sentier des fleurs"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "13, sentier des fleurs",
         "summary": "",
-        "description": "",
-        "address": "13, sentier des fleurs"
-      },
-      "residentialAddresses": [
-        "13, sentier des fleurs"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-058",
       "name": "Pharmacie centrale",
-      "category": "landmark",
+      "category": "commerce",
       "shape": "rect",
       "x": 637.7,
       "y": 535.9,
@@ -3118,7 +3123,7 @@
       "isClickable": true,
       "isLandmark": true,
       "mapNumber": "13",
-      "showLabelOnMap": false,
+      "showLabelOnMap": true,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
       "residentialAddresses": [
@@ -3274,7 +3279,8 @@
       "details": {
         "address": "11, avenue de la Gare",
         "summary": "",
-        "description": ""
+        "description": "",
+        "characterName": "Louise Bernard et Gabriel Fontaine"
       }
     },
     {
@@ -3531,20 +3537,20 @@
         "2, avenue de la Gare"
       ],
       "isHidden": false,
-      "isProvisional": false,
+      "isProvisional": true,
       "details": {
-        "address": "2, avenue de la Gare",
+        "address": "Cabinet médical",
         "summary": "",
         "description": ""
       }
     },
     {
       "id": "bldg-hab-073",
-      "name": "Maison — 4, avenue de la Gare",
+      "name": "Maison — 8, avenue de la Gare",
       "category": "habitation",
       "shape": "l_shape",
-      "x": 649.8,
-      "y": 586.1,
+      "x": 729,
+      "y": 603,
       "width": 21,
       "height": 19,
       "rotation": 11.3,
@@ -3557,26 +3563,26 @@
       "labelOffsetX": 0,
       "labelOffsetY": -34,
       "residentialAddresses": [
-        "4, avenue de la Gare"
+        "8, avenue de la Gare"
       ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
-        "address": "4, avenue de la Gare",
+        "address": "8, avenue de la Gare",
         "summary": "",
         "description": ""
       }
     },
     {
       "id": "bldg-hab-074",
-      "name": "Maison — 6, avenue de la Gare",
+      "name": "Maison — 10, avenue de la Gare",
       "category": "habitation",
       "shape": "l_shape",
-      "x": 667.2,
-      "y": 588.5,
+      "x": 747.7,
+      "y": 604.6,
       "width": 14,
       "height": 16,
-      "rotation": 10.6,
+      "rotation": -79,
       "wingRatio": 0.52,
       "color": "#C8785A",
       "strokeColor": "#8B4A33",
@@ -3586,12 +3592,12 @@
       "labelOffsetX": 0,
       "labelOffsetY": -34,
       "residentialAddresses": [
-        "6, avenue de la Gare"
+        "10, avenue de la Gare"
       ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
-        "address": "6, avenue de la Gare",
+        "address": "10, avenue de la Gare",
         "summary": "",
         "description": ""
       }
@@ -3875,16 +3881,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "7, avenue Roger Rougemont"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "7, avenue Roger Rougemont",
         "summary": "",
-        "description": "",
-        "address": "7, avenue Roger Rougemont"
-      },
-      "residentialAddresses": [
-        "7, avenue Roger Rougemont"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-086",
@@ -3904,16 +3910,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "9, avenue Roger Rougemont"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "9, avenue Roger Rougemont",
         "summary": "",
-        "description": "",
-        "address": "9, avenue Roger Rougemont"
-      },
-      "residentialAddresses": [
-        "9, avenue Roger Rougemont"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-087",
@@ -3933,16 +3939,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "11, avenue Roger Rougemont"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "11, avenue Roger Rougemont",
         "summary": "",
-        "description": "",
-        "address": "11, avenue Roger Rougemont"
-      },
-      "residentialAddresses": [
-        "11, avenue Roger Rougemont"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-088",
@@ -3962,16 +3968,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "1, ruelle sud du Marché"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "1, ruelle sud du Marché",
         "summary": "",
-        "description": "",
-        "address": "1, ruelle sud du Marché"
-      },
-      "residentialAddresses": [
-        "1, ruelle sud du Marché"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-089",
@@ -3991,16 +3997,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "3, ruelle sud du Marché"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "3, ruelle sud du Marché",
         "summary": "",
-        "description": "",
-        "address": "3, ruelle sud du Marché"
-      },
-      "residentialAddresses": [
-        "3, ruelle sud du Marché"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-090",
@@ -4020,16 +4026,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "5, ruelle sud du Marché"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "5, ruelle sud du Marché",
         "summary": "",
-        "description": "",
-        "address": "5, ruelle sud du Marché"
-      },
-      "residentialAddresses": [
-        "5, ruelle sud du Marché"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-091",
@@ -4049,16 +4055,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "7, ruelle sud du Marché"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "7, ruelle sud du Marché",
         "summary": "",
-        "description": "",
-        "address": "7, ruelle sud du Marché"
-      },
-      "residentialAddresses": [
-        "7, ruelle sud du Marché"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-092",
@@ -4078,16 +4084,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "9, ruelle sud du Marché"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "9, ruelle sud du Marché",
         "summary": "",
-        "description": "",
-        "address": "9, ruelle sud du Marché"
-      },
-      "residentialAddresses": [
-        "9, ruelle sud du Marché"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-093",
@@ -4107,16 +4113,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "11, ruelle sud du Marché"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "11, ruelle sud du Marché",
         "summary": "",
-        "description": "",
-        "address": "11, ruelle sud du Marché"
-      },
-      "residentialAddresses": [
-        "11, ruelle sud du Marché"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-094",
@@ -4136,16 +4142,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "19, rue des marguerites"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "19, rue des marguerites",
         "summary": "",
-        "description": "",
-        "address": "19, rue des marguerites"
-      },
-      "residentialAddresses": [
-        "19, rue des marguerites"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-095",
@@ -4165,16 +4171,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "17, rue des marguerites"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "17, rue des marguerites",
         "summary": "",
-        "description": "",
-        "address": "17, rue des marguerites"
-      },
-      "residentialAddresses": [
-        "17, rue des marguerites"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-096",
@@ -4194,16 +4200,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "15, rue des marguerites"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "15, rue des marguerites",
         "summary": "",
-        "description": "",
-        "address": "15, rue des marguerites"
-      },
-      "residentialAddresses": [
-        "15, rue des marguerites"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-097",
@@ -4223,16 +4229,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "13, rue des marguerites"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "13, rue des marguerites",
         "summary": "",
-        "description": "",
-        "address": "13, rue des marguerites"
-      },
-      "residentialAddresses": [
-        "13, rue des marguerites"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-098",
@@ -4252,16 +4258,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "11, rue des marguerites"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "11, rue des marguerites",
         "summary": "",
-        "description": "",
-        "address": "11, rue des marguerites"
-      },
-      "residentialAddresses": [
-        "11, rue des marguerites"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-099",
@@ -4281,16 +4287,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "9, rue des marguerites"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "9, rue des marguerites",
         "summary": "",
-        "description": "",
-        "address": "9, rue des marguerites"
-      },
-      "residentialAddresses": [
-        "9, rue des marguerites"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-100",
@@ -4310,17 +4316,17 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "7, rue des marguerites"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
         "address": "7, rue des marguerites",
         "summary": "",
         "description": "",
-        "characterName": "Perrin"
-      },
-      "residentialAddresses": [
-        "7, rue des marguerites"
-      ]
+        "characterName": "Noémie Perrin"
+      }
     },
     {
       "id": "bldg-hab-101",
@@ -4340,16 +4346,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "5, rue des marguerites"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "5, rue des marguerites",
         "summary": "",
-        "description": "",
-        "address": "5, rue des marguerites"
-      },
-      "residentialAddresses": [
-        "5, rue des marguerites"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-102",
@@ -4369,16 +4375,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "3, rue des marguerites"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "3, rue des marguerites",
         "summary": "",
-        "description": "",
-        "address": "3, rue des marguerites"
-      },
-      "residentialAddresses": [
-        "3, rue des marguerites"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-103",
@@ -4398,16 +4404,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "9, impasse du lac"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "9, impasse du lac",
         "summary": "",
-        "description": "",
-        "address": "9, impasse du lac"
-      },
-      "residentialAddresses": [
-        "9, impasse du lac"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-104",
@@ -4427,16 +4433,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "7, impasse du lac"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "7, impasse du lac",
         "summary": "",
-        "description": "",
-        "address": "7, impasse du lac"
-      },
-      "residentialAddresses": [
-        "7, impasse du lac"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-105",
@@ -4456,16 +4462,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "5, impasse du lac"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "5, impasse du lac",
         "summary": "",
-        "description": "",
-        "address": "5, impasse du lac"
-      },
-      "residentialAddresses": [
-        "5, impasse du lac"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-106",
@@ -4485,16 +4491,17 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "3, impasse du lac"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "3, impasse du lac",
         "summary": "",
         "description": "",
-        "address": "3, impasse du lac"
-      },
-      "residentialAddresses": [
-        "3, impasse du lac"
-      ]
+        "characterName": "Clara Dubois et Antoine Chevalier"
+      }
     },
     {
       "id": "bldg-hab-107",
@@ -4514,16 +4521,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "1, impasse du lac"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "1, impasse du lac",
         "summary": "",
-        "description": "",
-        "address": "1, impasse du lac"
-      },
-      "residentialAddresses": [
-        "1, impasse du lac"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-108",
@@ -4543,16 +4550,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "1, rue des marguerites"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "1, rue des marguerites",
         "summary": "",
-        "description": "",
-        "address": "1, rue des marguerites"
-      },
-      "residentialAddresses": [
-        "1, rue des marguerites"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-109",
@@ -4572,16 +4579,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "1, rue des orangers"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "1, rue des orangers",
         "summary": "",
-        "description": "",
-        "address": "1, rue des orangers"
-      },
-      "residentialAddresses": [
-        "1, rue des orangers"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-110",
@@ -4601,16 +4608,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "3, rue des orangers"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "3, rue des orangers",
         "summary": "",
-        "description": "",
-        "address": "3, rue des orangers"
-      },
-      "residentialAddresses": [
-        "3, rue des orangers"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-111",
@@ -4630,16 +4637,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "5, rue des orangers"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "5, rue des orangers",
         "summary": "",
-        "description": "",
-        "address": "5, rue des orangers"
-      },
-      "residentialAddresses": [
-        "5, rue des orangers"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-112",
@@ -4659,16 +4666,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "7, rue des orangers"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "7, rue des orangers",
         "summary": "",
-        "description": "",
-        "address": "7, rue des orangers"
-      },
-      "residentialAddresses": [
-        "7, rue des orangers"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-113",
@@ -4697,7 +4704,7 @@
         "address": "9, rue des orangers",
         "summary": "",
         "description": "",
-        "characterName": "Lenoir (Delcourt)"
+        "characterName": "Adrien Lenoir"
       }
     },
     {
@@ -4718,16 +4725,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "11, rue des orangers"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "11, rue des orangers",
         "summary": "",
-        "description": "",
-        "address": "11, rue des orangers"
-      },
-      "residentialAddresses": [
-        "11, rue des orangers"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-115",
@@ -4747,16 +4754,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "13, rue des orangers"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "13, rue des orangers",
         "summary": "",
-        "description": "",
-        "address": "13, rue des orangers"
-      },
-      "residentialAddresses": [
-        "13, rue des orangers"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-122",
@@ -4776,16 +4783,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "1, rue des mimosas"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "1, rue des mimosas",
         "summary": "",
-        "description": "",
-        "address": "1, rue des mimosas"
-      },
-      "residentialAddresses": [
-        "1, rue des mimosas"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-123",
@@ -4805,16 +4812,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "2, route des chênes"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "2, route des chênes",
         "summary": "",
-        "description": "",
-        "address": "2, route des chênes"
-      },
-      "residentialAddresses": [
-        "2, route des chênes"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-hab-124",
@@ -4834,16 +4841,17 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "4, route des chênes"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "4, route des chênes",
         "summary": "",
         "description": "",
-        "address": "4, route des chênes"
-      },
-      "residentialAddresses": [
-        "4, route des chênes"
-      ]
+        "characterName": "Camille Petit et Nicolas Lemaire"
+      }
     },
     {
       "id": "bldg-hab-125",
@@ -4863,16 +4871,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "1, route des chênes"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "1, route des chênes",
         "summary": "",
-        "description": "",
-        "address": "1, route des chênes"
-      },
-      "residentialAddresses": [
-        "1, route des chênes"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-atelier-reliure",
@@ -4897,12 +4905,12 @@
       "isProvisional": true,
       "revealEditionLabel": "Ouverture prochaine — adresse à définir",
       "details": {
+        "address": "11, rue des Platanes",
         "summary": "Atelier de reliure artisanale (ouverture prochaine — emplacement à définir).",
         "description": "Masqué du plan public et de la version A5 tant que son ouverture n’est pas annoncée dans le Club Sticky.",
         "characterName": "Élise Morille",
         "businessName": "Atelier de reliure d'Élise Morille",
-        "businessType": "Reliure artisanale",
-        "address": "11, rue des Platanes"
+        "businessType": "Reliure artisanale"
       }
     },
     {
@@ -4981,16 +4989,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "3, route des pins"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "3, route des pins",
         "summary": "",
-        "description": "",
-        "address": "3, route des pins"
-      },
-      "residentialAddresses": [
-        "3, route des pins"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-mxykvq12-t4cp",
@@ -5010,16 +5018,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "5, route des pins"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "5, route des pins",
         "summary": "",
-        "description": "",
-        "address": "5, route des pins"
-      },
-      "residentialAddresses": [
-        "5, route des pins"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-mxykw6gm-mu5f",
@@ -5039,16 +5047,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "4, avenue Roger Rougemont"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "4, avenue Roger Rougemont",
         "summary": "",
-        "description": "",
-        "address": "4, avenue Roger Rougemont"
-      },
-      "residentialAddresses": [
-        "4, avenue Roger Rougemont"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-mxyltr2k-0q8q",
@@ -5068,16 +5076,17 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -26,
+      "residentialAddresses": [
+        "1, impasse des cerisiers"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "1, impasse des cerisiers",
         "summary": "",
         "description": "",
-        "address": "1, impasse des cerisiers"
-      },
-      "residentialAddresses": [
-        "1, impasse des cerisiers"
-      ]
+        "characterName": "Sophie, Martin et Marie Joris"
+      }
     },
     {
       "id": "bldg-mxyltxp8-wr3n",
@@ -5097,16 +5106,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -26,
+      "residentialAddresses": [
+        "3, impasse des cerisiers"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "3, impasse des cerisiers",
         "summary": "",
-        "description": "",
-        "address": "3, impasse des cerisiers"
-      },
-      "residentialAddresses": [
-        "3, impasse des cerisiers"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-mxylu5tw-748c",
@@ -5126,16 +5135,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -26,
+      "residentialAddresses": [
+        "5, impasse des cerisiers"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "5, impasse des cerisiers",
         "summary": "",
-        "description": "",
-        "address": "5, impasse des cerisiers"
-      },
-      "residentialAddresses": [
-        "5, impasse des cerisiers"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-mxylubpo-i0hx",
@@ -5155,16 +5164,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -26,
+      "residentialAddresses": [
+        "7, impasse des cerisiers"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "7, impasse des cerisiers",
         "summary": "",
-        "description": "",
-        "address": "7, impasse des cerisiers"
-      },
-      "residentialAddresses": [
-        "7, impasse des cerisiers"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-mxz6hnrl-mvqu",
@@ -5188,11 +5197,11 @@
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "9, ruelle de la vallée",
         "summary": "Salle communale de Valbrume, proche de la place du Village.",
         "description": "Située à deux pas de la place du Village, la Salle communale accueille les assemblées, ateliers et fêtes du village tout au long de l’année.",
         "businessName": "Salle communale",
-        "businessType": "Équipement communal",
-        "address": "9, ruelle de la vallée"
+        "businessType": "Équipement communal"
       }
     },
     {
@@ -5213,16 +5222,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "5, sentier des fleurs"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "5, sentier des fleurs",
         "summary": "",
-        "description": "",
-        "address": "5, sentier des fleurs"
-      },
-      "residentialAddresses": [
-        "5, sentier des fleurs"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-mxz6t7sd-joll",
@@ -5242,16 +5251,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -26,
+      "residentialAddresses": [
+        "9, impasse des cerisiers"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "9, impasse des cerisiers",
         "summary": "",
-        "description": "",
-        "address": "9, impasse des cerisiers"
-      },
-      "residentialAddresses": [
-        "9, impasse des cerisiers"
-      ]
+        "description": ""
+      }
     },
     {
       "id": "bldg-my1uhbwg-3srq",
@@ -5275,36 +5284,36 @@
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "2, impasse des cerisiers",
         "summary": "L’église du village et son clocher dominant les toits de Valbrume.",
-        "description": "",
-        "address": "2, impasse des cerisiers"
+        "description": ""
       }
     },
     {
       "id": "bldg-my4chr2i-uqc4",
-      "name": "Cabinet médical",
-      "category": "landmark",
+      "name": "Bâtiment 141",
+      "category": "habitation",
       "shape": "u_shape",
-      "x": 741,
-      "y": 605,
+      "x": 707.5,
+      "y": 597.4,
       "width": 20,
       "height": 16,
       "rotation": 12,
       "wingRatio": 0.46,
-      "color": "#7A2334",
-      "strokeColor": "#4A121D",
-      "isClickable": true,
-      "isLandmark": true,
+      "color": "#C8785A",
+      "strokeColor": "#8B4A33",
+      "isClickable": false,
+      "isLandmark": false,
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
       "residentialAddresses": [
-        "10, avenue de la Gare"
+        "6, avenue de la Gare"
       ],
       "isHidden": false,
-      "isProvisional": true,
+      "isProvisional": false,
       "details": {
-        "address": "10, avenue de la Gare",
+        "address": "6, avenue de la Gare",
         "summary": "",
         "description": ""
       }
@@ -5327,17 +5336,17 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "3, rue des mimosas"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "3, rue des mimosas",
         "summary": "",
         "description": "",
-        "characterName": "Delcourt",
-        "address": "3, rue des mimosas"
-      },
-      "residentialAddresses": [
-        "3, rue des mimosas"
-      ]
+        "characterName": "M. et Mme Delcourt"
+      }
     },
     {
       "id": "bldg-my4ixiiy-o9vr",
@@ -5357,16 +5366,16 @@
       "showLabelOnMap": false,
       "labelOffsetX": 0,
       "labelOffsetY": -34,
+      "residentialAddresses": [
+        "5, rue des mimosas"
+      ],
       "isHidden": false,
       "isProvisional": false,
       "details": {
+        "address": "5, rue des mimosas",
         "summary": "",
-        "description": "",
-        "address": "5, rue des mimosas"
-      },
-      "residentialAddresses": [
-        "5, rue des mimosas"
-      ]
+        "description": ""
+      }
     }
   ],
   "decorations": [

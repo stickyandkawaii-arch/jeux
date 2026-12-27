@@ -180,11 +180,22 @@ export const ValbrumePlaceDrawer: React.FC<ValbrumePlaceDrawerProps> = ({
         )}
 
         {/* Structured Info Cards (Business, Character, Hours) */}
-        {(details?.businessName ||
-          details?.businessType ||
-          details?.characterName ||
-          details?.openingHours ||
-          details?.editionNote) && (
+        {(() => {
+          const canShowCharacter = Boolean(
+            details?.characterName && (building?.category !== 'habitation' || adminAssignSlot)
+          );
+          if (
+            !(
+              details?.businessName ||
+              details?.businessType ||
+              canShowCharacter ||
+              details?.openingHours ||
+              details?.editionNote
+            )
+          ) {
+            return null;
+          }
+          return (
           <div className="rounded-xl border border-[#D4E0DC] bg-[#FAF6EE]/60 divide-y divide-[#E5DDD0] text-xs">
             {(details.businessName || details.businessType) && (
               <div className="px-3.5 py-2.5 flex items-start gap-2.5">
@@ -203,7 +214,7 @@ export const ValbrumePlaceDrawer: React.FC<ValbrumePlaceDrawerProps> = ({
               </div>
             )}
 
-            {details.characterName && (
+            {canShowCharacter && details?.characterName && (
               <div className="px-3.5 py-2.5 flex items-start gap-2.5">
                 <User className="w-4 h-4 text-[#21463A] shrink-0 mt-0.5" />
                 <div>
@@ -242,7 +253,8 @@ export const ValbrumePlaceDrawer: React.FC<ValbrumePlaceDrawerProps> = ({
               </div>
             )}
           </div>
-        )}
+          );
+        })()}
 
         {/* Associated Site Link */}
         {safeLink && (

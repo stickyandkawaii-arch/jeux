@@ -1178,6 +1178,19 @@ export const ValbrumeMapEditorPanel: React.FC<ValbrumeMapEditorPanelProps> = ({
                     />
                     <span>Nom sur carte</span>
                   </label>
+                  {selectedBuilding.category === 'habitation' && (
+                    <label className="col-span-2 flex items-center gap-1.5 cursor-pointer text-[#1E5643] font-semibold">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(selectedBuilding.isOccupied)}
+                        onChange={(e) =>
+                          onUpdateBuilding(selectedBuilding.id, { isOccupied: e.target.checked })
+                        }
+                        className="accent-[#2E7D5B]"
+                      />
+                      <span>Maison occupée (sans nom requis)</span>
+                    </label>
+                  )}
                   <label className="block">
                     <span className="text-[10.5px] text-[#6A5C4D]">Numéro repère</span>
                     <input

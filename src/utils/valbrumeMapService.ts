@@ -204,7 +204,11 @@ export async function fetchAdminValbrumeMap(): Promise<ValbrumeMapAdminPayload> 
   // If the admin is signed in to Google Auth and our local/bundled snapshot is newer than Firestore,
   // automatically seed Firestore in the background so the live site stays 100% synchronized.
   const currentEmail = auth.currentUser?.email;
-  if (currentEmail && isAdminEmail(currentEmail) && (!fsLive || live.updatedAt > fsLive.updatedAt)) {
+  if (
+    currentEmail &&
+    isAdminEmail(currentEmail) &&
+    (!fsLive || live.updatedAt > fsLive.updatedAt || !fsDraft || draft.updatedAt > fsDraft.updatedAt)
+  ) {
     const publicLive = stripHiddenValbrumeEntities(live);
     const pubAt = live.publishedAt && live.publishedAt > 0 ? live.publishedAt : live.updatedAt;
     void Promise.all([

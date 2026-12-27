@@ -3,7 +3,6 @@ import {
   Calendar,
   Check,
   ChevronDown,
-  ChevronRight,
   Clock,
   Crop,
   ExternalLink,
@@ -96,7 +95,7 @@ export const MailClubFormulasGrid: React.FC<MailClubFormulasGridProps> = ({
   onSubscribeFormula,
 }) => {
   const isDirectEditing = Boolean(editMode && onPatchFormula);
-  const [selectedPlans, setSelectedPlans] = useState<
+  const [selectedOneTimePlans, setSelectedOneTimePlans] = useState<
     Record<string, ShopSubscriptionPlanType>
   >({});
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
@@ -169,22 +168,26 @@ export const MailClubFormulasGrid: React.FC<MailClubFormulasGridProps> = ({
           const isCrimsonCard = cardTheme === 'crimson';
 
           const enabledPlans = getEnabledMailClubPlans(formula);
-          const rawChosen = selectedPlans[fKey] || 'recurring_monthly';
-          const chosenPlan: ShopSubscriptionPlanType = enabledPlans.includes(rawChosen)
-            ? rawChosen
-            : enabledPlans[0] || 'recurring_monthly';
-
-          const planAmountCents = getMailClubPlanAmountCents(formula, chosenPlan);
-          const planSchedule = computeMailClubDeliverySchedule(
-            Date.now(),
-            chosenPlan === 'fixed_3_months' ? 3 : 1,
-            mailClubSettings
+          const hasRecurring = enabledPlans.includes('recurring_monthly');
+          const oneTimePlans = enabledPlans.filter(
+            (p) => p === 'fixed_1_month' || p === 'fixed_3_months'
           );
+          const hasOneTime = oneTimePlans.length > 0;
+          const rawChosenOneTime = selectedOneTimePlans[fKey] || oneTimePlans[0] || 'fixed_1_month';
+          const chosenOneTimePlan: ShopSubscriptionPlanType = oneTimePlans.includes(rawChosenOneTime)
+            ? rawChosenOneTime
+            : oneTimePlans[0] || 'fixed_1_month';
+
           const price1mCents = getMailClubPlanAmountCents(formula, 'fixed_1_month');
           const price3mCents = getMailClubPlanAmountCents(formula, 'fixed_3_months');
           const baseMonthlyCents = getMailClubPlanAmountCents(
             formula,
             'recurring_monthly'
+          );
+          const planSchedule = computeMailClubDeliverySchedule(
+            Date.now(),
+            1,
+            mailClubSettings
           );
           const formulaWeightGrams = resolveMailClubShipmentWeightGrams({
             formula,
@@ -196,204 +199,108 @@ export const MailClubFormulasGrid: React.FC<MailClubFormulasGridProps> = ({
             storeSettings?.shippingRules,
             formulaWeightGrams
           );
-          const effectiveShippingCents =
-            chosenPlan === 'fixed_3_months' &&
+          const effectiveOneTimeShippingCents =
+            chosenOneTimePlan === 'fixed_3_months' &&
             storeSettings?.mailClubThreeMonthsShippingMultiplier === 3
               ? unitFrShippingCents * 3
               : unitFrShippingCents;
-          const diffInfo = buildFormulaPriceDifferenceText({
+          const recurringDiffInfo = buildFormulaPriceDifferenceText({
             formula,
-            planType: chosenPlan,
-            shippingCents: effectiveShippingCents,
+            planType: 'recurring_monthly',
+            shippingCents: unitFrShippingCents,
           });
+          const oneTimeDiffInfo = buildFormulaPriceDifferenceText({
+            formula,
+            planType: chosenOneTimePlan,
+            shippingCents: effectiveOneTimeShippingCents,
+          });
+
+          const accentTextClass = isCrimsonCard ? 'text-[#B82E3D]' : 'text-[#21463A]';
+          const accentBgClass = isCrimsonCard ? 'bg-[#B82E3D]' : 'bg-[#21463A]';
+          const accentHoverBgClass = isCrimsonCard ? 'hover:bg-[#9C2331]' : 'hover:bg-[#19362C]';
+          const softPanelBgClass = isCrimsonCard
+            ? 'bg-[#FDF2F4] border-[#F0CCD3]'
+            : 'bg-[#EEF6F3] border-[#C5DDD4]';
+          const outlineBtnClass = isCrimsonCard
+            ? 'border-[#B82E3D]/60 text-[#B82E3D] hover:bg-[#FDF2F4]'
+            : 'border-[#21463A]/60 text-[#21463A] hover:bg-[#EEF6F3]';
+          const cleanedBadge = (formula.badge || '').replace(/^\s*formule\s+/i, '').trim();
 
           return (
             <article
               key={fKey}
-              className={`relative bg-[#FFFDF9] rounded-2xl flex flex-col justify-between transition-colors shadow-[0_10px_28px_rgba(33,70,58,0.08)] ${
+              className={`relative bg-[#FFFDF9] rounded-3xl flex flex-col justify-between transition-colors shadow-[0_12px_32px_rgba(33,70,58,0.08)] ${
                 formula.highlighted
                   ? 'border-2 border-[#B82E3D]'
                   : isNoel
-                  ? 'border-2 border-[#C99A3B]/65'
+                  ? 'border-2 border-[#C99A3B]/75'
                   : 'border border-[#D8CFC0]'
               }`}
             >
               <FestiveFormulaTopDecor theme={cardTheme} />
 
-              <div className="relative overflow-hidden rounded-[14px] flex flex-col justify-between flex-1">
+              <div className="relative overflow-hidden rounded-[22px] flex flex-col justify-between flex-1">
                 {isNoel ? (
                   <CandyCaneRibbonTrim className="shrink-0" />
                 ) : (
                   <div
-                    className={`h-1 w-full ${
-                      isCrimsonCard ? 'bg-[#B82E3D]' : 'bg-[#21463A]'
-                    }`}
+                    className={`h-1.5 w-full ${accentBgClass}`}
                     aria-hidden="true"
                   />
                 )}
 
-                <div className="p-4 sm:p-5 lg:p-6 pt-5 sm:pt-6 flex-1 flex flex-col relative z-10">
-                {(() => {
-                  const cleanedBadge = (formula.badge || '').replace(/^\s*formule\s+/i, '').trim();
-                  return (
-                    <div className="pb-2.5 sm:pb-3 border-b border-[#EFEAE1] space-y-1.5 flex flex-col">
-                      {(cleanedBadge || isDirectEditing) && (
-                        <DirectText
-                          value={isDirectEditing ? formula.badge || '' : cleanedBadge}
-                          editing={isDirectEditing}
-                          onChange={(val) => onPatchFormula?.(formula.id, idx, { badge: val })}
-                          as="p"
-                          placeholder="Badge (ex: Formule Mensuelle)"
-                          className={`text-xs font-bold leading-snug tracking-wide ${
-                            isCrimsonCard ? 'text-[#B82E3D]' : 'text-[#21463A]'
-                          }`}
-                        />
-                      )}
-                      <div className="flex items-baseline justify-between gap-3">
-                        <DirectText
-                          value={formula.name || ''}
-                          editing={isDirectEditing}
-                          onChange={(val) => onPatchFormula?.(formula.id, idx, { name: val })}
-                          as="h3"
-                          placeholder="Nom de la formule"
-                          className="font-editorial text-xl sm:text-2xl font-semibold text-[#1E1B18] leading-tight min-w-0 flex-1"
-                        />
-
-                        <div className="text-right shrink-0">
-                          {isDirectEditing ? (
-                            <DirectText
-                              value={formula.priceLabel || ''}
-                              editing
-                              onChange={(val) =>
-                                onPatchFormula?.(formula.id, idx, { priceLabel: val })
-                              }
-                              as="span"
-                              placeholder="15,00 € / mois"
-                              inputClassName="text-right"
-                              className={`font-postal-mono text-lg sm:text-xl font-bold whitespace-nowrap tabular-nums leading-tight ${
-                                isCrimsonCard ? 'text-[#B82E3D]' : 'text-[#21463A]'
-                              }`}
-                            />
-                          ) : (
-                            <div
-                              className={`font-postal-mono text-lg sm:text-2xl font-bold whitespace-nowrap tabular-nums leading-tight ${
-                                isCrimsonCard ? 'text-[#B82E3D]' : 'text-[#21463A]'
-                              }`}
-                            >
-                              {chosenPlan === 'recurring_monthly'
-                                ? formula.priceLabel ||
-                                  `${formatPriceCents(planAmountCents, 'EUR')} / mois`
-                                : formatPriceCents(planAmountCents, 'EUR')}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      {isDirectEditing ? (
-                        <div className="w-full">
-                          <DirectText
-                            value={formula.billingNote || ''}
-                            editing
-                            onChange={(val) =>
-                              onPatchFormula?.(formula.id, idx, { billingNote: val })
-                            }
-                            as="p"
-                            placeholder="Frais d’envoi inclus · Sans engagement"
-                            inputClassName="text-right text-[11px] w-full"
-                            className="w-full text-right text-[10.5px] sm:text-[11px] font-bold leading-snug text-[#21463A]"
-                          />
-                        </div>
-                      ) : (
-                        <p
-                          className={`w-full text-right text-[10.5px] sm:text-[11px] font-bold leading-snug sm:whitespace-nowrap ${
-                            chosenPlan === 'recurring_monthly'
-                              ? 'text-[#21463A]'
-                              : 'text-[#9A5B13]'
-                          }`}
-                        >
-                          {chosenPlan === 'recurring_monthly'
-                            ? formula.billingNote || 'Frais d’envoi inclus ✓'
-                            : `Hors frais d’envoi (+ dès ${formatPriceCents(
-                                effectiveShippingCents,
-                                'EUR'
-                              )})`}
-                        </p>
-                      )}
-
-                      <DirectText
-                        value={formula.description || ''}
-                        editing={isDirectEditing}
-                        onChange={(val) => onPatchFormula?.(formula.id, idx, { description: val })}
-                        as="p"
-                        multiline
-                        placeholder="Courte description de la formule…"
-                        className="text-xs sm:text-sm text-[#5C534A] leading-snug sm:leading-relaxed"
-                      />
-                    </div>
-                  );
-                })()}
-
-                {/* ADAPTED FRAMED MONTHLY VISUAL PREVIEW (CLICK IMAGE FOR FULL POPUP + ADMIN CROP/UPLOAD) */}
-                <div className="pt-2.5 sm:pt-3 space-y-1.5">
-                  {hasValidImage ? (
-                    <div
-                      className={`rounded-xl border overflow-hidden transition-colors ${
-                        isCrimsonCard
-                          ? 'bg-[#FDF7F7] border-[#EED2D7]'
-                          : 'bg-[#F5F9F7] border-[#D3E2DC]'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setPopupFormulaImage({
-                            name: formula.name,
-                            badge: (formula.badge || '').replace(/^\s*formule\s+/i, '').trim(),
-                            imageUrl: trimmedUrl,
-                          })
-                        }
-                        className="group relative block w-full aspect-[4/3] overflow-hidden bg-white cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B82E3D]"
-                        title="Cliquer pour agrandir le visuel du mois"
+                <div className="p-4 sm:p-5 lg:p-6 pt-5 sm:pt-6 flex-1 flex flex-col relative z-10 gap-4">
+                  {/* 1. HERO VISUAL ON TOP */}
+                  <div className="space-y-1.5">
+                    {hasValidImage ? (
+                      <div
+                        className={`rounded-2xl border overflow-hidden transition-colors ${
+                          isCrimsonCard
+                            ? 'bg-[#FDF7F7] border-[#EED2D7]'
+                            : 'bg-[#F5F9F7] border-[#D3E2DC]'
+                        }`}
                       >
-                        <div className="w-full h-full transition-transform duration-300 group-hover:scale-[1.03]">
-                          <img
-                            src={trimmedUrl}
-                            alt={`Aperçu du contenu du mois · ${formula.name}`}
-                            referrerPolicy="no-referrer"
-                            onError={() =>
-                              setBrokenImages((prev) => ({ ...prev, [imgKey]: true }))
-                            }
-                            style={getThumbnailCropStyle(formula.thumbnailCrop, {
-                              x: 50,
-                              y: 22,
-                            })}
-                            className="w-full h-full object-cover block"
-                          />
-                        </div>
-                      </button>
-
-                      <div className="px-3 py-2 bg-white border-t border-[#EFEAE1] flex flex-wrap items-center justify-between gap-2">
                         <button
                           type="button"
                           onClick={() =>
                             setPopupFormulaImage({
                               name: formula.name,
-                              badge: (formula.badge || '').replace(/^\s*formule\s+/i, '').trim(),
+                              badge: cleanedBadge,
                               imageUrl: trimmedUrl,
                             })
                           }
-                          className={`text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                            isCrimsonCard
-                              ? 'text-[#B82E3D] hover:text-[#96222F]'
-                              : 'text-[#21463A] hover:text-[#163128]'
-                          }`}
+                          className="group relative block w-full aspect-[16/10] overflow-hidden bg-white cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B82E3D]"
+                          title="Cliquer pour agrandir le visuel du mois"
                         >
-                          <ZoomIn className="w-3.5 h-3.5 shrink-0" />
-                          <span>Contenu du mois · Agrandir</span>
+                          <div className="w-full h-full transition-transform duration-300 group-hover:scale-[1.03]">
+                            <img
+                              src={trimmedUrl}
+                              alt={`Aperçu du contenu du mois · ${formula.name}`}
+                              referrerPolicy="no-referrer"
+                              onError={() =>
+                                setBrokenImages((prev) => ({ ...prev, [imgKey]: true }))
+                              }
+                              style={getThumbnailCropStyle(formula.thumbnailCrop, {
+                                x: 50,
+                                y: 22,
+                              })}
+                              className="w-full h-full object-cover block"
+                            />
+                          </div>
+                          <span
+                            className={`absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-full bg-white/95 border text-[11px] font-bold inline-flex items-center gap-1 shadow-xs ${
+                              isCrimsonCard
+                                ? 'border-[#EED2D7] text-[#B82E3D]'
+                                : 'border-[#C5DDD4] text-[#21463A]'
+                            }`}
+                          >
+                            <ZoomIn className="w-3 h-3 shrink-0" />
+                            <span>Agrandir</span>
+                          </span>
                         </button>
 
                         {isAdmin && onUpdateFormulaImage && (
-                          <div className="flex flex-wrap items-center gap-1.5">
+                          <div className="px-3 py-2 bg-white border-t border-[#EFEAE1] flex flex-wrap items-center justify-end gap-1.5">
                             {onUpdateFormulaCrop && (
                               <button
                                 type="button"
@@ -442,129 +349,257 @@ export const MailClubFormulasGrid: React.FC<MailClubFormulasGridProps> = ({
                           </div>
                         )}
                       </div>
-                    </div>
-                  ) : isAdmin && onUpdateFormulaImage ? (
-                    <label className="w-full py-2.5 px-3 rounded-xl border border-dashed border-[#B82E3D]/55 bg-[#FFFDF9] hover:bg-[#FDF2F4]/60 text-[#37322D] text-[11.5px] sm:text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors">
-                      {uploadingKey === fKey ? (
-                        <Loader2 className="w-4 h-4 animate-spin text-[#B82E3D] shrink-0" />
-                      ) : (
-                        <ImagePlus className="w-4 h-4 text-[#B82E3D] shrink-0" />
-                      )}
-                      <span>
-                        {uploadingKey === fKey
-                          ? 'Enregistrement du visuel…'
-                          : 'Cliquer pour ajouter le visuel du mois'}
-                      </span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="sr-only"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          void handleQuickImageUpload(fKey, formula.id, idx, imgKey, file);
-                          e.target.value = '';
-                        }}
-                      />
-                    </label>
-                  ) : (
-                    <div
-                      aria-disabled="true"
-                      className="w-full py-2 px-3 rounded-xl border border-dashed border-[#D6CEC2] bg-[#FAF6EE]/80 text-[#7D746A] text-[11.5px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1.5 select-none cursor-not-allowed text-center"
-                    >
-                      <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-[#9A8F82]" />
-                      <span>Visuel du contenu du mois en attente</span>
-                    </div>
-                  )}
-
-                  {uploadError && uploadingKey === null && (
-                    <p className="text-[11px] text-[#B82E3D] text-center">{uploadError}</p>
-                  )}
-                </div>
-
-                {/* 3-CHOICE PLAN SELECTOR + M+1 + SHIPPING DIFF PREVIEW */}
-                {formula.billingMode !== 'external' &&
-                  onSubscribeFormula &&
-                  enabledPlans.length > 0 && (
-                    <div className="pt-2.5 sm:pt-3 space-y-2">
-                      <p className="text-[11px] font-bold uppercase tracking-wider text-[#5C534A]">
-                        Choisis ton format :
-                      </p>
+                    ) : isAdmin && onUpdateFormulaImage ? (
+                      <label className="w-full py-6 px-3 rounded-2xl border border-dashed border-[#B82E3D]/55 bg-[#FFFDF9] hover:bg-[#FDF2F4]/60 text-[#37322D] text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors">
+                        {uploadingKey === fKey ? (
+                          <Loader2 className="w-4 h-4 animate-spin text-[#B82E3D] shrink-0" />
+                        ) : (
+                          <ImagePlus className="w-4 h-4 text-[#B82E3D] shrink-0" />
+                        )}
+                        <span>
+                          {uploadingKey === fKey
+                            ? 'Enregistrement du visuel…'
+                            : 'Cliquer pour ajouter le visuel du mois'}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="sr-only"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            void handleQuickImageUpload(fKey, formula.id, idx, imgKey, file);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                    ) : (
                       <div
-                        className={`grid ${
-                          enabledPlans.length === 1
-                            ? 'grid-cols-1'
-                            : enabledPlans.length === 2
-                            ? 'grid-cols-2'
-                            : enabledPlans.includes('recurring_monthly')
-                            ? 'grid-cols-[minmax(0,1.26fr)_minmax(0,0.87fr)_minmax(0,0.87fr)] sm:grid-cols-3'
-                            : 'grid-cols-3'
-                        } gap-1.5`}
+                        aria-disabled="true"
+                        className="w-full py-5 px-3 rounded-2xl border border-dashed border-[#D6CEC2] bg-[#FAF6EE]/80 text-[#7D746A] text-xs font-semibold inline-flex items-center justify-center gap-1.5 select-none cursor-not-allowed text-center"
                       >
-                        {(
-                          [
-                            {
-                              id: 'recurring_monthly' as ShopSubscriptionPlanType,
-                              label: 'Abonnement',
-                              sub: `${formatPriceCents(baseMonthlyCents, 'EUR')}/mois`,
-                            },
-                            {
-                              id: 'fixed_1_month' as ShopSubscriptionPlanType,
-                              label: '1 mois',
-                              sub: formatPriceCents(price1mCents, 'EUR'),
-                            },
-                            {
-                              id: 'fixed_3_months' as ShopSubscriptionPlanType,
-                              label: '3 mois',
-                              sub: formatPriceCents(price3mCents, 'EUR'),
-                            },
-                          ]
-                        )
-                          .filter((opt) => enabledPlans.includes(opt.id))
-                          .map((opt) => {
-                            const active = chosenPlan === opt.id;
-                            return (
-                              <button
-                                key={opt.id}
-                                type="button"
-                                onClick={() =>
-                                  setSelectedPlans((prev) => ({
-                                    ...prev,
-                                    [fKey]: opt.id,
-                                  }))
-                                }
-                                className={`min-w-0 overflow-hidden px-1.5 sm:px-2 py-1.5 sm:py-2 rounded-xl border text-center transition-all cursor-pointer ${
-                                  active
-                                    ? isCrimsonCard
-                                      ? 'bg-[#B82E3D] border-[#B82E3D] text-white shadow-2xs'
-                                      : 'bg-[#21463A] border-[#21463A] text-white shadow-2xs'
-                                    : 'bg-[#FAF7F2] hover:bg-[#EFEAE1] border-[#D6CEC2] text-[#1E1B18]'
-                                }`}
+                        <Clock className="w-4 h-4 shrink-0 text-[#9A8F82]" />
+                        <span>Visuel du contenu du mois en attente</span>
+                      </div>
+                    )}
+
+                    {uploadError && uploadingKey === null && (
+                      <p className="text-[11px] text-[#B82E3D] text-center">{uploadError}</p>
+                    )}
+                  </div>
+
+                  {/* 2. FORMULA HEADER & DESCRIPTION */}
+                  <div className="space-y-1.5">
+                    {(cleanedBadge || isDirectEditing) && (
+                      <DirectText
+                        value={isDirectEditing ? formula.badge || '' : cleanedBadge}
+                        editing={isDirectEditing}
+                        onChange={(val) => onPatchFormula?.(formula.id, idx, { badge: val })}
+                        as="p"
+                        placeholder="Badge (ex: Formule Mensuelle)"
+                        className={`text-[11px] font-extrabold uppercase tracking-[0.12em] leading-snug ${accentTextClass}`}
+                      />
+                    )}
+                    <DirectText
+                      value={formula.name || ''}
+                      editing={isDirectEditing}
+                      onChange={(val) => onPatchFormula?.(formula.id, idx, { name: val })}
+                      as="h3"
+                      placeholder="Nom de la formule"
+                      className="font-editorial text-2xl sm:text-[26px] font-bold text-[#1E1B18] leading-tight"
+                    />
+                    <DirectText
+                      value={formula.description || ''}
+                      editing={isDirectEditing}
+                      onChange={(val) => onPatchFormula?.(formula.id, idx, { description: val })}
+                      as="p"
+                      multiline
+                      placeholder="Courte description de la formule…"
+                      className="text-xs sm:text-sm text-[#5C534A] leading-relaxed"
+                    />
+                  </div>
+
+                  {/* 3. CLEAR 2-PANEL PRICING SPLIT: ABONNEMENT vs SANS ABONNEMENT */}
+                  {formula.billingMode !== 'external' &&
+                  onSubscribeFormula &&
+                  enabledPlans.length > 0 ? (
+                    <div className="space-y-2.5 mt-auto">
+                      <div
+                        className={`grid grid-cols-1 ${
+                          hasRecurring && hasOneTime ? 'sm:grid-cols-2' : ''
+                        } gap-3 items-stretch`}
+                      >
+                        {/* LEFT PANEL: ABONNEMENT */}
+                        {hasRecurring && (
+                          <div
+                            className={`rounded-2xl border p-4 flex flex-col justify-between gap-3 ${softPanelBgClass}`}
+                          >
+                            <div className="space-y-2.5">
+                              <span
+                                className={`inline-flex items-center px-2.5 py-1 rounded-full bg-white text-[10px] font-extrabold uppercase tracking-[0.1em] shadow-2xs ${accentTextClass}`}
                               >
-                                <span className="block text-[11px] sm:text-xs font-bold leading-tight whitespace-nowrap truncate">
-                                  {opt.label}
-                                </span>
-                                <span
-                                  className={`block text-[10px] tabular-nums mt-0.5 leading-tight whitespace-nowrap ${
-                                    active ? 'text-white/90' : 'text-[#5C534A]'
-                                  }`}
-                                >
-                                  {opt.sub}
+                                Abonnement
+                              </span>
+
+                              <div>
+                                {isDirectEditing ? (
+                                  <DirectText
+                                    value={formula.priceLabel || ''}
+                                    editing
+                                    onChange={(val) =>
+                                      onPatchFormula?.(formula.id, idx, { priceLabel: val })
+                                    }
+                                    as="span"
+                                    placeholder="15,00 € / mois"
+                                    className={`font-postal-mono text-2xl font-extrabold tabular-nums leading-none ${accentTextClass}`}
+                                  />
+                                ) : (
+                                  <div className="flex items-baseline flex-wrap gap-x-1">
+                                    <span
+                                      className={`font-postal-mono text-2xl sm:text-[26px] font-extrabold tabular-nums leading-none ${accentTextClass}`}
+                                    >
+                                      {formatPriceCents(baseMonthlyCents, 'EUR')}
+                                    </span>
+                                    <span className="text-xs font-semibold text-[#5C534A]">
+                                      / mois
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
+
+                              {isDirectEditing ? (
+                                <DirectText
+                                  value={formula.billingNote || ''}
+                                  editing
+                                  onChange={(val) =>
+                                    onPatchFormula?.(formula.id, idx, { billingNote: val })
+                                  }
+                                  as="p"
+                                  placeholder="Frais d’envoi inclus · Sans engagement"
+                                  className="text-[11px] font-semibold text-[#37322D] leading-snug"
+                                />
+                              ) : (
+                                <p className="text-[11.5px] font-semibold text-[#37322D] leading-snug">
+                                  {formula.billingNote || 'Frais d’envoi inclus · Sans engagement'}
+                                </p>
+                              )}
+                            </div>
+
+                            {isDirectEditing ? (
+                              <div
+                                className={`w-full py-2.5 px-3 rounded-full text-xs font-bold inline-flex items-center justify-center text-white shadow-xs ${accentBgClass}`}
+                              >
+                                <DirectText
+                                  value={formula.ctaLabel || ''}
+                                  editing
+                                  onChange={(val) =>
+                                    onPatchFormula?.(formula.id, idx, { ctaLabel: val })
+                                  }
+                                  as="span"
+                                  placeholder="Je m’abonne"
+                                  inputClassName="!text-white !bg-white/15 !border-white/50 text-center"
+                                  className="text-xs font-bold text-white"
+                                />
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => onSubscribeFormula(formula, 'recurring_monthly')}
+                                className={`w-full py-2.5 px-4 rounded-full text-xs sm:text-[13px] font-bold text-white shadow-sm transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer ${accentBgClass} ${accentHoverBgClass}`}
+                              >
+                                <span>{formula.ctaLabel || 'Je m’abonne'}</span>
+                              </button>
+                            )}
+                          </div>
+                        )}
+
+                        {/* RIGHT PANEL: SANS ABONNEMENT */}
+                        {hasOneTime && (
+                          <div className="rounded-2xl border-2 border-dashed border-[#C99A3B]/80 bg-white p-4 flex flex-col justify-between gap-3">
+                            <div className="space-y-2.5">
+                              <span className="block text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#5C534A]">
+                                Sans abonnement
+                              </span>
+
+                              <div className="space-y-1.5">
+                                {oneTimePlans.map((planId) => {
+                                  const isSelected = chosenOneTimePlan === planId;
+                                  const rowLabel =
+                                    planId === 'fixed_3_months' ? 'Pack 3 mois' : 'À l’unité';
+                                  const rowPrice =
+                                    planId === 'fixed_3_months' ? price3mCents : price1mCents;
+                                  return oneTimePlans.length > 1 ? (
+                                    <button
+                                      key={planId}
+                                      type="button"
+                                      onClick={() =>
+                                        setSelectedOneTimePlans((prev) => ({
+                                          ...prev,
+                                          [fKey]: planId,
+                                        }))
+                                      }
+                                      className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                                        isSelected
+                                          ? isCrimsonCard
+                                            ? 'bg-[#FDF2F4] border-[#E8BDC6] text-[#1E1B18]'
+                                            : 'bg-[#EEF6F3] border-[#BDD7CC] text-[#1E1B18]'
+                                          : 'bg-white border-transparent hover:bg-[#FAF7F2] text-[#5C534A]'
+                                      }`}
+                                    >
+                                      <span className="text-xs font-bold leading-tight">
+                                        {rowLabel}
+                                      </span>
+                                      <span className="font-postal-mono text-sm sm:text-[15px] font-extrabold tabular-nums text-[#1E1B18] whitespace-nowrap">
+                                        {formatPriceCents(rowPrice, 'EUR')}
+                                      </span>
+                                    </button>
+                                  ) : (
+                                    <div
+                                      key={planId}
+                                      className="flex items-baseline justify-between gap-2"
+                                    >
+                                      <span className="text-xs sm:text-[13px] font-bold text-[#37322D]">
+                                        {rowLabel}
+                                      </span>
+                                      <span className="font-postal-mono text-lg sm:text-xl font-extrabold tabular-nums text-[#1E1B18] whitespace-nowrap">
+                                        {formatPriceCents(rowPrice, 'EUR')}
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+
+                              <p className="text-[11px] font-semibold text-[#9A5B13] leading-snug">
+                                Hors frais d’envoi (+ dès{' '}
+                                {formatPriceCents(effectiveOneTimeShippingCents, 'EUR')})
+                              </p>
+                            </div>
+
+                            {!isDirectEditing && (
+                              <button
+                                type="button"
+                                onClick={() => onSubscribeFormula(formula, chosenOneTimePlan)}
+                                className={`w-full py-2.5 px-4 rounded-full border-2 bg-white text-xs sm:text-[13px] font-bold transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer ${outlineBtnClass}`}
+                              >
+                                <span>
+                                  {oneTimePlans.length > 1
+                                    ? `Choisir · ${
+                                        chosenOneTimePlan === 'fixed_3_months'
+                                          ? '3 mois'
+                                          : '1 mois'
+                                      }`
+                                    : 'Je l’achète'}
                                 </span>
                               </button>
-                            );
-                          })}
+                            )}
+                          </div>
+                        )}
                       </div>
 
-                      <div className="px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl bg-[#FAF4EC] border border-[#E5DDD0] text-[11px] text-[#37322D] flex items-center justify-between gap-2">
+                      {/* M+1 Delivery Schedule Strip */}
+                      <div className="px-3 py-2 rounded-xl bg-[#FAF4EC] border border-[#E5DDD0] text-[11px] text-[#37322D] flex flex-wrap items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1.5 font-medium">
                           <Calendar className="w-3.5 h-3.5 text-[#B82E3D] shrink-0" />
-                          <span>
-                            {chosenPlan === 'fixed_3_months'
-                              ? 'Plis reçus :'
-                              : chosenPlan === 'fixed_1_month'
-                              ? 'Pli reçu :'
-                              : '1er envoi (M+1) :'}
-                          </span>
+                          <span>Prochain envoi (M+1) :</span>
                         </span>
                         <strong className="text-[#21463A] text-right">
                           {planSchedule.summaryText}
@@ -573,15 +608,22 @@ export const MailClubFormulasGrid: React.FC<MailClubFormulasGridProps> = ({
 
                       {!mailClubSettings.hideShippingComparison &&
                         enabledPlans.length > 1 && (
-                          <p className="text-[11px] text-[#5C534A] bg-amber-50/70 border border-amber-200/80 rounded-xl px-2.5 py-1.5 sm:px-3 sm:py-2 leading-snug">
-                            <strong className="text-[#8A4F09]">
-                              {chosenPlan === 'recurring_monthly'
-                                ? '✓ Port inclus : '
-                                : '+ Frais d’envoi : '}
-                            </strong>
-                            {diffInfo.detail}
+                          <p className="text-[11px] text-[#5C534A] bg-amber-50/70 border border-amber-200/80 rounded-xl px-3 py-2 leading-snug">
+                            <strong className="text-[#21463A]">✓ Avantage abonnement : </strong>
+                            {hasRecurring ? recurringDiffInfo.detail : oneTimeDiffInfo.detail}
                           </p>
                         )}
+                    </div>
+                  ) : (
+                    <div className="pt-1 flex items-baseline justify-between gap-2">
+                      <DirectText
+                        value={formula.priceLabel || ''}
+                        editing={isDirectEditing}
+                        onChange={(val) => onPatchFormula?.(formula.id, idx, { priceLabel: val })}
+                        as="span"
+                        placeholder="15,00 € / mois"
+                        className={`font-postal-mono text-2xl font-extrabold tabular-nums ${accentTextClass}`}
+                      />
                     </div>
                   )}
 
@@ -728,69 +770,43 @@ export const MailClubFormulasGrid: React.FC<MailClubFormulasGridProps> = ({
                 })()}
               </div>
 
-              <div className="px-3.5 sm:px-5 lg:px-6 pb-4 sm:pb-6 pt-1 sm:pt-2 relative z-10">
-                {(() => {
-                  const baseCtaLabel = formula.ctaLabel || '';
-                  const displayCtaLabel =
-                    chosenPlan === 'fixed_1_month'
-                      ? `Commander 1 mois · ${formatPriceCents(planAmountCents, 'EUR')}`
-                      : chosenPlan === 'fixed_3_months'
-                      ? `Commander le pack 3 mois · ${formatPriceCents(
-                          planAmountCents,
-                          'EUR'
-                        )}`
-                      : baseCtaLabel;
-                  if (isDirectEditing) {
-                    return (
-                      <div
-                        className={`w-full py-2.5 sm:py-3 px-4 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 ${
-                          isCrimsonCard
-                            ? 'bg-[#B82E3D] text-white shadow-2xs'
-                            : 'bg-[#21463A] text-white shadow-2xs'
-                        }`}
-                      >
-                        <DirectText
-                          value={baseCtaLabel}
-                          editing
-                          onChange={(val) => onPatchFormula?.(formula.id, idx, { ctaLabel: val })}
-                          as="span"
-                          placeholder="Je m'abonne"
-                          inputClassName="!text-white !bg-white/15 !border-white/50 text-center"
-                          className="text-xs sm:text-sm font-semibold text-white"
-                        />
-                      </div>
-                    );
-                  }
-                  return formula.billingMode === 'external' || !onSubscribeFormula ? (
+              {(formula.billingMode === 'external' || !onSubscribeFormula) && (
+                <div className="px-4 sm:px-5 lg:px-6 pb-4 sm:pb-6 pt-1 sm:pt-2 relative z-10">
+                  {isDirectEditing ? (
+                    <div
+                      className={`w-full py-2.5 sm:py-3 px-4 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 ${
+                        isCrimsonCard
+                          ? 'bg-[#B82E3D] text-white shadow-2xs'
+                          : 'bg-[#21463A] text-white shadow-2xs'
+                      }`}
+                    >
+                      <DirectText
+                        value={formula.ctaLabel || ''}
+                        editing
+                        onChange={(val) => onPatchFormula?.(formula.id, idx, { ctaLabel: val })}
+                        as="span"
+                        placeholder="Je m’abonne"
+                        inputClassName="!text-white !bg-white/15 !border-white/50 text-center"
+                        className="text-xs sm:text-sm font-semibold text-white"
+                      />
+                    </div>
+                  ) : (
                     <a
                       href={formula.ctaUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className={`w-full py-2.5 sm:py-3 px-4 rounded-xl text-xs sm:text-sm font-semibold transition-colors inline-flex items-center justify-center gap-2 ${
+                      className={`w-full py-2.5 sm:py-3 px-4 rounded-full text-xs sm:text-sm font-semibold transition-colors inline-flex items-center justify-center gap-2 ${
                         isCrimsonCard
                           ? 'bg-[#B82E3D] hover:bg-[#9C2331] text-white shadow-2xs'
                           : 'bg-[#21463A] hover:bg-[#19362C] text-white shadow-2xs'
                       }`}
                     >
-                      <span>{baseCtaLabel}</span>
+                      <span>{formula.ctaLabel || 'Découvrir'}</span>
                       <ExternalLink className="w-4 h-4" />
                     </a>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => onSubscribeFormula(formula, chosenPlan)}
-                      className={`w-full py-2.5 sm:py-3 px-4 rounded-xl text-xs sm:text-sm font-semibold transition-colors inline-flex items-center justify-center gap-2 cursor-pointer ${
-                        isCrimsonCard
-                          ? 'bg-[#B82E3D] hover:bg-[#9C2331] text-white shadow-2xs'
-                          : 'bg-[#21463A] hover:bg-[#19362C] text-white shadow-2xs'
-                      }`}
-                    >
-                      <span>{displayCtaLabel}</span>
-                      <ChevronRight className="w-4 h-4" />
-                    </button>
-                  );
-                })()}
-              </div>
+                  )}
+                </div>
+              )}
               </div>
             </article>
           );
@@ -847,8 +863,8 @@ export const MailClubFormulasGrid: React.FC<MailClubFormulasGridProps> = ({
         isOpen={Boolean(cropTarget)}
         imageUrl={cropTarget?.imageUrl || ''}
         title={cropTarget ? `Formule · ${cropTarget.name}` : 'Recadrer'}
-        aspectClassName="aspect-[4/3]"
-        aspectLabel="Cadre 4:3 de la formule Mail Club"
+        aspectClassName="aspect-[16/10]"
+        aspectLabel="Cadre 16:10 de la formule Mail Club"
         initialCrop={cropTarget?.initialCrop}
         defaultFallbackPosition={{ x: 50, y: 22 }}
         onClose={() => setCropTarget(null)}

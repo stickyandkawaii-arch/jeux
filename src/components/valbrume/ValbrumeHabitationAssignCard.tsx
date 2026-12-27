@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Home, Search, UserCheck, UserMinus, Check, Sparkles } from 'lucide-react';
+import { Home, Lock, Search, UserCheck, UserMinus, Check, Sparkles } from 'lucide-react';
 import type { ShopSubscription } from '../../types';
+import { isValbrumeHabitationUsed } from '../../utils/valbrumeMapGeometry';
 import type { ValbrumeBuilding } from '../../types/valbrumeMap';
 
 export interface ValbrumeHabitationAssignCardProps {
@@ -11,6 +12,7 @@ export interface ValbrumeHabitationAssignCardProps {
   onAssign: (subscription: ShopSubscription, address: string) => Promise<void> | void;
   onUpdateAddress: (subscription: ShopSubscription, address: string) => Promise<void> | void;
   onUnassign: (subscription: ShopSubscription) => Promise<void> | void;
+  onToggleOccupied?: (occupied: boolean) => Promise<void> | void;
 }
 
 const STATUS_LABEL: Record<string, { label: string; cls: string }> = {
@@ -28,6 +30,7 @@ export const ValbrumeHabitationAssignCard: React.FC<ValbrumeHabitationAssignCard
   onAssign,
   onUpdateAddress,
   onUnassign,
+  onToggleOccupied,
 }) => {
   const [addressInput, setAddressInput] = useState(
     assignedSubscriber?.valbrumeAddress || suggestedAddress || ''
@@ -35,11 +38,27 @@ export const ValbrumeHabitationAssignCard: React.FC<ValbrumeHabitationAssignCard
   const [search, setSearch] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [showLinkPickerForResident, setShowLinkPickerForResident] = useState(false);
+
+  const residentName = (building.details?.characterName || '').trim();
+  const isOccupiedByMap = !assignedSubscriber && isValbrumeHabitationUsed(building);
+  const isOccupiedByResident = !assignedSubscriber && Boolean(residentName);
+  const hasEditorialContent = Boolean(
+    building.details?.summary?.trim() ||
+      building.details?.description?.trim() ||
+      building.isClickable
+  );
+  const isOccupiedManually =
+    !assignedSubscriber && !residentName && Boolean(building.isOccupied);
+  const isOccupiedOnlyManually = isOccupiedManually && !hasEditorialContent;
+  const isOccupied = Boolean(assignedSubscriber) || isOccupiedByMap;
+  const statusLabel = assignedSubscriber ? 'Attribuée' : isOccupied ? 'Occupée' : 'Maison vide';
 
   useEffect(() => {
     setAddressInput(assignedSubscriber?.valbrumeAddress || suggestedAddress || '');
     setErrorMsg(null);
     setSearch('');
+    setShowLinkPickerForResident(false);
   }, [building.id, assignedSubscriber?.id, assignedSubscriber?.valbrumeAddress, suggestedAddress]);
 
   const filteredSubscribers = useMemo(() => {
@@ -117,53 +136,78 @@ export const ValbrumeHabitationAssignCard: React.FC<ValbrumeHabitationAssignCard
     }
   };
 
+  const handleToggleOccupiedClick = async (occupied: boolean) => {
+    if (!onToggleOccupied) return;
+    setErrorMsg(null);
+    setBusyId('toggle-occupied');
+    try {
+      await onToggleOccupied(occupied);
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Impossible de mettre à jour le statut de cette maison.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   return (
     <div className="rounded-xl border border-[#C6DAD2] bg-[#F4F9F6] p-3.5 space-y-3 text-xs">
-      <div className="flex items-center justify-between gap-2">
-        <div className="inline-flex items-center gap-1.5 font-bold uppercase tracking-wider text-[10px] text-[#1E5643]">
-          <Home className="w-3.5 h-3.5 text-[#2E7D5B]" />
-          <span>Gestion Mail Club (admin)</span>
+      <div className="space-y-1">
+        <div className="flex items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-1.5 font-bold uppercase tracking-wider text-[10px] text-[#1E5643]">
+            <Home className="w-3.5 h-3.5 text-[#2E7D5B]" />
+            <span>Gestion Mail Club (admin)</span>
+          </div>
+          <span
+            className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${
+              isOccupied
+                ? 'bg-[#2E7D5B] text-white border-[#174B35]'
+                : 'bg-[#FDF6EB] text-[#7C4D12] border-[#E7C897]'
+            }`}
+          >
+            {statusLabel}
+          </span>
         </div>
-        <span
-          className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${
-            assignedSubscriber
-              ? 'bg-[#2E7D5B] text-white border-[#174B35]'
-              : 'bg-[#FDF6EB] text-[#7C4D12] border-[#E7C897]'
-          }`}
-        >
-          {assignedSubscriber ? 'Attribuée' : 'Maison vide'}
-        </span>
+        <p className="inline-flex items-center gap-1 text-[10px] font-medium text-[#4C6458]">
+          <Lock className="w-2.5 h-2.5 text-[#2E7D5B] shrink-0" />
+          <span>Visible uniquement par toi (invisible pour les visiteurs)</span>
+        </p>
       </div>
 
-      {/* Fictional Address Editor */}
-      <div className="space-y-1">
-        <label className="block text-[11px] font-semibold text-[#1D3B31]">
-          Adresse fictive à Valbrume
-        </label>
-        <div className="flex items-center gap-1.5">
-          <input
-            type="text"
-            value={addressInput}
-            onChange={(e) => {
-              setAddressInput(e.target.value);
-              if (errorMsg) setErrorMsg(null);
-            }}
-            maxLength={180}
-            placeholder="Ex : 12, rue des Tilleuls"
-            className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-[#C6DAD2] bg-white text-xs text-[#1E1B18] focus:outline-none focus:ring-2 focus:ring-[#2E7D5B]/30"
-          />
-          {suggestedAddress && addressInput.trim() !== suggestedAddress.trim() && (
-            <button
-              type="button"
-              onClick={() => setAddressInput(suggestedAddress)}
-              title={`Suggérer : ${suggestedAddress}`}
-              className="p-1.5 rounded-lg border border-[#C6DAD2] bg-white hover:bg-[#E1F3EB] text-[#1E5643] cursor-pointer shrink-0"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-            </button>
-          )}
+      {residentName && (
+        <p className="font-semibold text-[#1E5643]">Foyer de Valbrume · {residentName}</p>
+      )}
+
+      {/* Fictional Address Editor (hidden on occupied house unless linking a subscriber) */}
+      {(!isOccupiedByMap || showLinkPickerForResident) && (
+        <div className="space-y-1">
+          <label className="block text-[11px] font-semibold text-[#1D3B31]">
+            Adresse fictive à Valbrume
+          </label>
+          <div className="flex items-center gap-1.5">
+            <input
+              type="text"
+              value={addressInput}
+              onChange={(e) => {
+                setAddressInput(e.target.value);
+                if (errorMsg) setErrorMsg(null);
+              }}
+              maxLength={180}
+              placeholder="Ex : 12, rue des Tilleuls"
+              className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-[#C6DAD2] bg-white text-xs text-[#1E1B18] focus:outline-none focus:ring-2 focus:ring-[#2E7D5B]/30"
+            />
+            {suggestedAddress && addressInput.trim() !== suggestedAddress.trim() && (
+              <button
+                type="button"
+                onClick={() => setAddressInput(suggestedAddress)}
+                title={`Suggérer : ${suggestedAddress}`}
+                className="p-1.5 rounded-lg border border-[#C6DAD2] bg-white hover:bg-[#E1F3EB] text-[#1E5643] cursor-pointer shrink-0"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {errorMsg && (
         <p className="text-[11px] font-semibold text-[#991B1B] bg-[#FEE2E2] border border-[#F5B4B4] rounded-lg px-2.5 py-1.5">
@@ -218,10 +262,78 @@ export const ValbrumeHabitationAssignCard: React.FC<ValbrumeHabitationAssignCard
             </button>
           </div>
         </div>
+      ) : isOccupiedByMap && !showLinkPickerForResident ? (
+        <div className="space-y-2.5 pt-1 border-t border-[#D4E6DC]">
+          <div className="rounded-lg bg-white border border-[#D4E6DC] p-2.5 space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-1.5 font-bold text-[#1D3B31] truncate">
+                <UserCheck className="w-3.5 h-3.5 text-[#2E7D5B] shrink-0" />
+                <span className="truncate">
+                  {isOccupiedByResident ? residentName : 'Habitation occupée'}
+                </span>
+              </div>
+              <span className="px-1.5 py-0.5 rounded-md border text-[9px] font-bold shrink-0 bg-[#E1F3EB] text-[#1E5643] border-[#B4DBC8]">
+                Occupée
+              </span>
+            </div>
+            <p className="text-[10.5px] text-[#5C534A] leading-snug">
+              {isOccupiedByResident
+                ? 'Maison déjà occupée sur le plan (aucun abonnement Mail Club lié).'
+                : isOccupiedManually
+                ? 'Marquée comme occupée sans nom affiché (aucun abonnement Mail Club lié).'
+                : 'Maison déjà renseignée sur le plan (aucun abonnement Mail Club lié).'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {isOccupiedOnlyManually && onToggleOccupied && (
+              <button
+                type="button"
+                disabled={busyId !== null}
+                onClick={() => handleToggleOccupiedClick(false)}
+                className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#FEF3C7] disabled:opacity-60 border border-[#E7C897] text-[#7C4D12] text-[11px] font-bold cursor-pointer transition-colors"
+              >
+                <span>{busyId === 'toggle-occupied' ? '…' : 'Marquer comme libre'}</span>
+              </button>
+            )}
+            {unassignedSubscribers.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowLinkPickerForResident(true)}
+                className="flex-1 px-3 py-1.5 rounded-lg bg-white hover:bg-[#E1F3EB] border border-[#C6DAD2] text-[#1E5643] text-[11px] font-bold cursor-pointer transition-colors"
+              >
+                Lier un abonné ({unassignedSubscribers.length})
+              </button>
+            )}
+          </div>
+        </div>
       ) : (
         <div className="space-y-2 pt-1 border-t border-[#D4E6DC]">
+          {!isOccupiedByMap && onToggleOccupied && (
+            <button
+              type="button"
+              disabled={busyId !== null}
+              onClick={() => handleToggleOccupiedClick(true)}
+              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#2E7D5B] hover:bg-[#236347] disabled:opacity-60 text-white text-[11px] font-bold cursor-pointer transition-colors"
+            >
+              <Check className="w-3.5 h-3.5" />
+              <span>
+                {busyId === 'toggle-occupied'
+                  ? 'Enregistrement…'
+                  : 'Marquer comme occupée (sans nom)'}
+              </span>
+            </button>
+          )}
           <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-[#1D3B31]">
             <span>Abonnés sans maison ({unassignedSubscribers.length})</span>
+            {isOccupiedByMap && (
+              <button
+                type="button"
+                onClick={() => setShowLinkPickerForResident(false)}
+                className="text-[10px] font-semibold text-[#5C534A] hover:text-[#1D3B31] underline cursor-pointer"
+              >
+                Fermer
+              </button>
+            )}
           </div>
 
           {unassignedSubscribers.length > 0 ? (
