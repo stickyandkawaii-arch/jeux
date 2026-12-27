@@ -273,6 +273,7 @@ export const StepGameTypeIcon: React.FC<{
     case 'phrase':
     case 'acrostic':
     case 'text_ajoure':
+    case 'fenetres':
     case 'hangman':
     case 'scramble':
     case 'typing':

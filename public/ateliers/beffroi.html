@@ -1,0 +1,174 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Le mécanisme du beffroi</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#233c42;background:#f5efe2;font:15px/1.45 system-ui,sans-serif}main{max-width:970px;margin:auto;padding:16px}nav,section,footer,header{display:flex;align-items:center;gap:7px;flex-wrap:wrap}nav{margin:0 0 16px}header{justify-content:space-between}small{font-size:11px;letter-spacing:2px;color:#913e37;font-weight:800}h1{font:normal clamp(27px,4.3vw,40px) Georgia,serif;margin:5px 0 12px}button{font:600 14px system-ui;color:inherit;cursor:pointer;background:#fffcf4;border:1px solid #d5c7ac;padding:10px 13px;border-radius:10px}button[aria-pressed=true],#run,#more{background:#245650;color:white;border-color:#245650}button:disabled{opacity:.5;cursor:default}button:hover{border-color:#9c4a39}button:focus-visible,[data-i]:focus-visible{outline:3px solid #ea9752}#text{margin:12px 0;font-size:14px}#board{padding:10px;overflow:auto;background:radial-gradient(ellipse at top,#344e58,#122c37);border-radius:16px;box-shadow:0 4px 10px #233c4218}svg{display:block;width:100%;margin:auto;user-select:none}svg.dial,svg.stock{max-width:min(53vh,460px)}[data-i]{cursor:pointer;touch-action:manipulation}[data-i]:hover{filter:brightness(1.15)}#bar{display:flex;justify-content:space-between;align-items:center;margin:10px 0;gap:8px;flex-wrap:wrap}#pad{display:flex;justify-content:center;gap:5px}#pad button{font-size:22px;padding:5px 14px}#msg{font-weight:bold;min-height:23px;margin:9px 0;color:#803d33}#msg.ok{color:#21604a}#stats{font-weight:600;font-size:14px}#local{font-size:12px;color:#556662;margin-top:12px}#fresh{margin-left:auto}#level button{flex:1}#mobile{display:none}nav button{flex:auto}#games button[aria-pressed=true]{background:#70394b}footer{margin-top:8px}[hidden]{display:none!important}
+@media(max-width:640px){main{padding:10px}button{padding:10px 7px;font-size:12px}#level{gap:3px}#mobile{display:block;font-size:12px}nav button{font-size:13px}#fresh{margin-left:0}#board{padding:5px}#pad{width:100%}#pad button{flex:1}#text{font-size:13px}}
+body{background:#f9f4ec;color:#372743}main{max-width:920px}small{color:#8e4860}h1{font-size:clamp(23px,4vw,36px)}#board{padding:0;background:#241d35;border:2px solid #55324b;box-shadow:0 4px 0 #402339;position:relative}svg.dial{width:100%;max-width:none}button{background:#fffcf6;color:#4e3053;border-color:#cfbfc6}button[aria-pressed=true],#more{background:#623850;border-color:#623850}#text{font-size:14px}#bar{margin:16px 0 8px}#steps{display:block;width:100%;font-size:14px}#steps span{float:right}progress{width:100%;height:8px;display:block;margin:6px auto;accent-color:#287462}#msg:empty{display:none}#msg.ok{padding:12px;background:#dcefe1;border-radius:8px}#local{font-size:12px;text-align:center}#board g[role=button]:focus-visible{outline:2px solid #ffeaae}#board g[role=button]:hover{filter:brightness(1.12)}
+@media(prefers-reduced-motion:no-preference){.hand{animation:wind .29s ease-out}@keyframes wind{from{transform:rotate(var(--spin))}to{transform:rotate(0deg)}}}
+@media(max-width:640px){svg.dial{width:125%;margin-left:-12.5%}#board{overflow:hidden}#board[data-dense="true"] svg.dial{width:156%;margin-left:-28%}#level button{padding-inline:3px}#steps span{display:block;float:none}#text{font-size:13px}}
+</style>
+<main><nav id="games" aria-label="Jeu"></nav><header><small>VALBRUME · SALON DE JEUX</small><span id="stats"></span></header><h1 id="title"></h1><section id="level" aria-label="Difficulté"></section><div id="text"></div>
+<div id="board"></div><div id="mobile" hidden>Fais défiler les voies horizontalement pour voir les quais.</div><div id="bar"><strong id="steps"></strong><button id="run">Faire partir les trains</button><div id="pad" hidden></div></div>
+<div id="msg" role="status"></div><footer><button id="undo">Annuler</button><button id="reset">Recommencer</button><button id="hint">Un indice</button><button id="fresh">Nouvelle partie</button><button id="more" hidden>Partie suivante →</button></footer>
+<div id="local">Progression enregistrée sur ce navigateur · Chaque difficulté a sa propre partie.</div></main>
+<script>
+let seed=1,lv=0
+function rand(n){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return Math.floor(seed*n/4294967296)}
+function startSeed(g,l,k){lv=l;seed=(Math.imul(k,2654435761)+l*73157+g*33529+167)>>>0}
+
+function beffroi(){
+const n=[2,3,4,5][lv],N=n*n
+function spin(a,i,k=1){
+ for(let j=0;j<N;j++)if(Math.abs(i%n-j%n)+Math.abs(Math.floor(i/n)-Math.floor(j/n))===1)a[j]=(a[j]+4-k)%4
+ a[i]=(a[i]+k)%4
+}
+function solve(a){
+ let best=null
+ for(let r=0;r<4**n;r++){
+  let b=a.slice(),path=[]
+  for(let i=0;i<N;i++){
+   let k=i<n?(r>>2*i)&3:b[i-n]
+   if(k)spin(b,i,k)
+   for(let j=0;j<k;j++)path.push(i)
+  }
+  if(!b.some(Boolean)&&(!best||path.length<best.length))best=path
+ }
+ return best
+}
+function gen(){
+ let a,sol,tries=0
+ do{if(++tries===120)startSeed(0,lv,1);a=Array(N).fill(0);for(let i=0;i<N;i++)spin(a,i,rand(4));sol=solve(a)}while(sol.length<[3,9,17,29][lv])
+ return {a,sol}
+}
+function move(a,i){spin(a,i);return a}
+let lastAngles=null
+function show(a){
+const rep=(k,f)=>Array.from({length:k},(_,i)=>f(i)).join(''),G=(x,y,h,r=0,extra='')=>`<g transform="translate(${x} ${y}) rotate(${r})" ${extra}>${h}</g>`,R=(x,y,w,h,c,r=0,s='none',t=1)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${c}" stroke="${s}" stroke-width="${t}"/>`,C=(x,y,r,c,s='none',t=1)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}" stroke="${s}" stroke-width="${t}"/>`,P=(d,f='none',s='none',w=1)=>`<path d="${d}" fill="${f}" stroke="${s}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"/>`,T=(x,y,v,z,c)=>`<text x="${x}" y="${y}" text-anchor="middle" font-family="Georgia,serif" font-weight="bold" font-size="${z}" fill="${c}">${v}</text>`,gold='#edbd75',cream='#ffefbc',ink='#211d36',brass='url(#brass)',star=(x,y,z)=>G(x,y,P('M0 -10Q1 -1 8 0Q1 1 0 10Q-1 1 -8 0Q-1 -1 0 -10',cream),0,'style="opacity:0.95" transform-origin="0 0"').replace('<path','<path transform="scale('+z+')"')
+let svg='<svg xmlns="http://www.w3.org/2000/svg" class="dial" viewBox="0 0 860 500"><defs>'
+for(let [id,list] of Object.entries({sky:['#161b42','#474479','#cf8290','#ffcf98'],brass:['#ffebac','#cf8344','#92512f','#f3c07a'],case:['#804546','#452737','#2b1d32'],plate:['#17233b','#34405a','#151b34'],good:['#113f4c','#277467'],off:['#40243f','#854364']})){
+svg+='<linearGradient id="'+id+'" x2="0" y2="100%">'+list.map((c,j)=>'<stop offset="'+j/(list.length-1)+'" stop-color="'+c+'"/>').join('')+'</linearGradient>'}
+svg+='<radialGradient id="glow"><stop stop-color="#ffe89c" stop-opacity=".6"/><stop offset="1" stop-color="#ffe49e" stop-opacity="0"/></radialGradient></defs>'
+svg+=R(0,0,860,500,'url(#sky)')+rep(140,i=>C((i*179+17)%860,i*i*11%257,0.65+i%3*.45,'#eee4fb'))+C(98,108,95,'url(#glow)')+P('M117 66A48 48 0 1 0 145 137A47 47 0 0 1 117 66',cream)
+svg+=rep(13,i=>star(24+i*71,36+(i*91)%148,i%3*.25+.45))
+svg+=P('M0 224L66 169 105 221 160 145 280 266H595L678 179 703 201 792 135 860 193V500H0Z','#68628b')+P('M0 224L66 169 105 221 69 192 61 199 58 188ZM105 221L160 145 208 193 162 169 159 181 150 178ZM703 201L792 135 860 193 794 157 784 174 781 160Z','#d4c5dc')+P('M0 250Q110 177 251 277H620Q740 236 860 212V500H0Z','#45496d')
+function pine(x,y,k,c){return G(x,y,'<g transform="scale('+k+')">'+P('M0 -95L-19 -58H-10L-27 -35H-16L-34 -8H-4V0H4V-8H34L16 -35H27L10 -58H19Z',c)+P('M-16 -63L0 -95L15 -65L1 -75L-2 -69L-5 -73Z','#ded9eb')+'</g>')}
+svg+=rep(44,i=>pine(i*20,296+i*5%23,.4+i*31%8*.08,'#303859'))
+function home(x,y,w,h,k){
+let t=R(0,0,w,h,['#9c5e70','#665375','#cf825e','#4c5369'][k%4])+R(w*.7,-29,9,28,ink)+P('M-6 2L'+w/2+' -37L'+(w+6)+' 2Z','#352949')+P('M-6 2L'+w/2+' -37L'+(w+6)+' 2','none','#f8e9de',6)+C(w/2,-10,5,'#ffcb71')
+for(let j=0;j<6;j++){let px=(j%3+.5)*w/3,py=18+Math.floor(j/3)*26;t+=R(px-6,py-9,12,18,ink,2)+R(px-4,py-7,8,14,(j*7+k*11)%23<3+20*a.filter(v=>!v).length/N?cream:'#4f4c6a',1)+P('M'+px+' '+(py-7)+'v14m-5 -8h10','none','#754354',1.3)}
+return G(x,y,t)}
+svg+=rep(16,i=>home(i*59-12,288+i*37%54,58,150,i))+rep(12,i=>home(i*83-30,389+i*41%50,81,120,i+2))
+svg+=pine(13,482,1.9,'#202940')+pine(837,471,1.65,'#192740')+P('M0 459Q81 433 172 465T860 455V500H0Z','#d8d5eb')
+function lantern(x,y){return G(x,y,P('M0 -190V-29','none',ink,3)+C(0,0,69,'url(#glow)')+C(0,-29,6,'none',gold,2)+P('M-16 -17H16L11 19H-11Z','#ffd77e',ink,3)+P('M-21 -17L0 -29L21 -17ZM-12 20H12L0 28Z',ink)+P('M-8 -16L-4 18M8 -16L4 18','none','#995b3f',2)+star(0,0,.8))}
+svg+=lantern(737,82)+lantern(802,48)
+svg+=R(202,40,456,450,ink,32)+R(205,32,450,450,'url(#case)',28,gold,3)+R(216,42,428,428,'none',21,'#b87c57',2)+R(225,53,410,406,'url(#plate)',17,brass,5)
+svg+=P('M319 50Q372 39 395 21Q430 -6 465 21Q488 39 541 50Z','url(#case)',gold,2)+C(430,30,22,ink,gold,2)+star(430,30,1.5)+rep(2,i=>G(430,29,'<g transform="scale('+(i?-1:1)+' 1)">'+P('M-26 5Q-48 21 -73 15M-48 13q-4 -9 -12 -9q1 7 12 9M-58 15q-6 9 -15 5q6 -6 15 -5','none',gold,1.5)+'</g>'))
+for(let x of [214,646])for(let y of [65,445])svg+=C(x,y,5,brass)+P('M'+(x-2)+' '+(y+2)+'l4 -4','none',ink,1.5)
+const size=382/n
+for(let i=0;i<N;i++){
+let x=430+((i%n)-(n-1)/2)*size,y=256+(Math.floor(i/n)-(n-1)/2)*size,ok=!a[i]
+let teeth=rep(16,j=>G(0,0,R(-5,-52,10,14,brass,2,'#663c38',.7),j*22.5+(i%n+Math.floor(i/n))%2*11.25))
+let t=C(0,2,47,ink)+teeth+C(0,0,45,brass,'#673735',1)+C(0,0,40,ink,cream,1)+C(0,0,36,ok?'url(#good)':'url(#off)',gold,.7)
+t+=rep(48,j=>G(0,0,P('M0 -38v'+(j%4?2:4),'none',j%4?'#b98a68':cream,j%4?.5:1.4),j*7.5))
+t+=P('M-4 -34L0 -29L4 -34Z',cream)+star(-25,0,.32)+star(25,0,.32)+C(-17,17,7,ink,gold,.5)+T(-17,20.5,i+1,10,cream)
+let angle=a[i]*90,prev=lastAngles?.[i],diff=prev==null?0:((prev-a[i]+5)%4-1)*90
+t+=G(0,0,`<g class="hand" style="--spin:${diff}deg">`+P('M0 -28L6 -13L2 -15L1 8L0 12L-1 8L-2 -15L-6 -13Z',cream,'#693735',.6)+C(0,0,4,brass,cream,.8)+'</g>',angle)
+if(ok)t+=star(20,-19,.5)
+svg+=G(x,y,'<g transform="scale('+size/100+')">'+R(-50,-50,100,100,'transparent')+t+'</g>',0,`role="button" tabindex="0" data-i="${i}" aria-label="Roue ${i+1}, ${['haut','droite','bas','gauche'][a[i]]}"`)
+}
+lastAngles=a.slice()
+return svg+'</svg>'
+}
+return {gen,solve,move,show,win:a=>a.every(x=>!x),help:'Minuit approche. Pour faire sonner le beffroi, oriente toutes les aiguilles vers le haut. Touche une roue pour la tourner de ¼ de tour à droite. Ses voisines horizontales et verticales tournent de ¼ de tour à gauche.',tip:i=>'Tourne la roue '+(i+1)+' d’un cran.',unit:'tours',goal:'Minuit sonne. Les lumières de Valbrume veillent encore !'}
+}
+
+const engines=[beffroi,null,null],titles=['Le mécanisme du beffroi','Le chef de gare','La réserve de la papeterie'],tabs=['Beffroi','Gare','Papeterie'],levels=['Facile','Intermédiaire','Difficile','Expert'],$=id=>document.getElementById(id)
+let index=0,game,b,a,s,cache={},timer=null,frame=0,lastKey
+const key=()=> 'valbrume.ateliers.v1.'+index+'.'+lv
+function save(){
+ cache[key()]=s
+ try{localStorage.setItem(key(),JSON.stringify(s));localStorage.setItem('valbrume.niveau.'+index,String(lv))}catch{$('local').textContent='Stockage bloqué. La progression reste disponible tant que cet onglet est ouvert.'}
+}
+function restore(){
+ try{return JSON.parse(localStorage.getItem(key()))||cache[key()]}catch{return cache[key()]}
+}
+function msg(t){$('msg').textContent=t}
+function replay(){a=b.a.slice();for(const i of s.moves)a=game.move(a,i,b)}
+function load(i,l,next=false){
+ clearInterval(timer);timer=null;frame=0;index=i
+ if(l==null){try{l=Number(localStorage.getItem('valbrume.niveau.'+index))}catch{l=0}}
+ lv=[0,1,2,3].includes(l)?l:0
+ let old=restore()
+ s=!old||next?{num:(old?.num||0)+1,moves:[],won:false}:old
+ startSeed(index,lv,s.num);game=engines[index]();b=game.gen();replay()
+ $('games').hidden=engines.filter(Boolean).length===1
+ $('games').innerHTML=tabs.map((x,j)=>engines[j]?'<button aria-pressed="'+(j===i)+'" onclick="load('+j+')">'+x+'</button>':'').join('')
+ $('level').innerHTML=levels.map((x,j)=>'<button aria-pressed="'+(j===lv)+'" onclick="load(index,'+j+')">'+x+'</button>').join('')
+ $('title').textContent=titles[i];$('text').textContent=game.help
+ $('run').hidden=i!==1;$('pad').hidden=i!==2;$('mobile').hidden=i!==1
+ $('board').scrollLeft=0;msg('');draw();save()
+}
+function draw(){
+ $('board').setAttribute('data-dense',String(lv>=2));$('board').innerHTML=game.show(a,b,frame)
+ $('stats').textContent='Partie nº '+s.num
+ let total=a.length,lit=a.filter(v=>!v).length
+ $('steps').innerHTML=lit+' / '+total+' cadrans réglés <span>'+s.moves.length+' coups · minimum initial de '+b.sol.length+'</span><progress aria-label="Cadrans réglés" value="'+lit+'" max="'+total+'"></progress>' 
+ $('undo').disabled=!s.moves.length||s.won||!!timer
+ $('hint').hidden=lv===3||s.won;$('more').hidden=!s.won;$('fresh').hidden=s.won
+ $('hint').disabled=$('run').disabled=s.won||!!timer
+ $('msg').className=s.won?'ok':''
+ if(s.won)msg(game.goal)
+ if(timer){let board=$('board'),rail=board.querySelector('svg');board.scrollLeft=rail.clientWidth*frame/b.cols.length-board.clientWidth/2}
+}
+function victory(){
+ if(s.won)return
+ s.won=true;save();draw()
+}
+function move(i){
+ if(s.won||timer)return
+ let v=game.move(a.slice(),i,b)
+ if(!v){msg('Passage bloqué. Essaie un autre côté.');return}
+ frame=0;a=v;s.moves.push(i);msg('')
+ if(index!==1&&game.win(a,b))victory();else persistAndDraw()
+}
+function persistAndDraw(){save();draw()}
+function pick(e){
+ let g=e.target.closest('[data-i]');if(!g)return
+ let i=Number(g.dataset.i);move(i)
+ if(e.type==='keydown')$('board').querySelector('[data-i="'+i+'"]')?.focus()
+}
+$('board').onclick=pick
+$('board').onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();pick(e)}}
+$('pad').innerHTML=['↑','→','↓','←'].map((x,i)=>'<button aria-label="'+['Haut','Droite','Bas','Gauche'][i]+'" onclick="move('+i+')">'+x+'</button>').join('')
+document.onkeydown=e=>{let i=['ArrowUp','ArrowRight','ArrowDown','ArrowLeft'].indexOf(e.key);if(index===2&&i>=0){e.preventDefault();move(i)}}
+$('undo').onclick=()=>{s.moves.pop();frame=0;replay();msg('');persistAndDraw()}
+$('reset').onclick=()=>{clearInterval(timer);timer=null;s.moves=[];s.won=false;save();load(index,lv)}
+$('fresh').onclick=()=>{if(!s.moves.length||confirm('Remplacer cette partie par une nouvelle grille ?'))load(index,lv,true)}
+$('more').onclick=()=>load(index,lv,true)
+$('hint').onclick=()=>{
+ if(!index){let p=game.solve(a);msg(game.tip(p[0]));return}
+ if(index===1){let i=a.findIndex((v,j)=>v!==b.sol.includes(j));msg(game.win(a,b)?'Lance les trains !':game.tip(i));return}
+ let t=b.a.slice()
+ for(let j=0;j<b.sol.length;j++){
+ if(t.join()===a.join()){msg(game.tip(b.sol[j]));return}
+ game.move(t,b.sol[j],b)
+ }
+ msg('Tu as quitté le parcours guidé. Annule des pas pour le retrouver ou poursuis ta propre solution.')
+}
+$('run').onclick=()=>{
+ if(timer||s.won)return
+ let r=game.route(a,b);frame=0;msg('Départ !')
+ timer=setInterval(()=>{
+ frame++
+ if(frame===r.length-1){
+ clearInterval(timer);timer=null
+ if(!r[frame]){let c=b.cols[frame-1].find(([i,id])=>id>=0&&a[id]&&r[frame-1][i]&&r[frame-1][i+1]);msg('Collision à l’aiguillage nº '+(c[1]+1)+'. Modifie le trajet puis relance.')}
+ else if(game.win(a,b)){victory();return}
+ else msg('Les trains sont arrivés, mais pas tous au bon quai. Ajuste le parcours.')
+ }
+ draw()
+ },520);draw()
+}
+load(index)
+</script></html>
+
+

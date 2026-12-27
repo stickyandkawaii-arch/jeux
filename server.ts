@@ -1138,13 +1138,25 @@ async function startServer() {
       unmarkDeletedGameIdsServer([incomingGame]);
 
       const games = loadSharedGames();
-      const existingIdx = games.findIndex(g => 
-        (incomingGame.id && g.id === incomingGame.id) || 
-        (incomingGame.shortCode && g.shortCode === incomingGame.shortCode)
-      );
+      const normId = (v: any) => String(v || '').trim().toLowerCase().replace(/^game-/, '');
+      const normCode = (v: any) => String(v || '').trim().toLowerCase();
+      const incomingIdKey = normId(incomingGame.id);
+      const incomingCodeKey = normCode(incomingGame.shortCode);
+      const existingIdx = games.findIndex(g => {
+        const gIdKey = normId(g?.id);
+        const gCodeKey = normCode(g?.shortCode);
+        return (
+          (incomingIdKey && gIdKey && gIdKey === incomingIdKey) ||
+          (incomingCodeKey && gCodeKey && gCodeKey === incomingCodeKey)
+        );
+      });
 
       if (existingIdx >= 0) {
-        games[existingIdx] = { ...games[existingIdx], ...incomingGame };
+        games[existingIdx] = {
+          ...games[existingIdx],
+          ...incomingGame,
+          id: games[existingIdx].id || incomingGame.id,
+        };
       } else {
         games.unshift(incomingGame);
       }
@@ -1925,7 +1937,51 @@ async function startServer() {
         importedSubscribers = Array.isArray(rawData.subscribers) ? rawData.subscribers : [];
       }
 
-      const validGames = importedGames.filter(g => g && g.title && !isSampleGameServer(g));
+      const rawValidGames = importedGames.filter(g => g && g.title && !isSampleGameServer(g));
+      const validGames: any[] = [];
+      const seenIds = new Map<string, number>();
+      const seenCodes = new Map<string, number>();
+      const seenTitleTypes = new Map<string, number>();
+      const normIdS = (v: any) => String(v || '').trim().toLowerCase().replace(/^game-/, '');
+      const normCodeS = (v: any) => String(v || '').trim().toLowerCase();
+      const normTitleTypeS = (g: any) => {
+        const t = String(g?.title || '')
+          .trim()
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^a-z0-9]+/g, ' ')
+          .trim();
+        if (!t) return '';
+        const type = String(g?.gameType || '').trim().toLowerCase();
+        return `${type}::${t}`;
+      };
+      for (const g of rawValidGames) {
+        const idK = normIdS(g.id);
+        const codeK = normCodeS(g.shortCode);
+        const ttK = normTitleTypeS(g);
+        const matchIdx =
+          idK && seenIds.has(idK)
+            ? seenIds.get(idK)!
+            : codeK && seenCodes.has(codeK)
+              ? seenCodes.get(codeK)!
+              : ttK && seenTitleTypes.has(ttK)
+                ? seenTitleTypes.get(ttK)!
+                : -1;
+        if (matchIdx >= 0) {
+          const prev = validGames[matchIdx];
+          if (Number(g.updatedAt || g.createdAt || 0) >= Number(prev.updatedAt || prev.createdAt || 0)) {
+            validGames[matchIdx] = { ...prev, ...g, id: prev.id || g.id };
+          }
+          continue;
+        }
+        const idx = validGames.length;
+        validGames.push(g);
+        if (idK) seenIds.set(idK, idx);
+        if (codeK) seenCodes.set(codeK, idx);
+        if (ttK) seenTitleTypes.set(ttK, idx);
+      }
+
       if (validGames.length === 0 && importedScores.length === 0 && importedSubscribers.length === 0) {
         return res.status(400).json({
           success: false,

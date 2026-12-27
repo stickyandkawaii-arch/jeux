@@ -45,7 +45,9 @@ export type GameType =
   | 'hashi'
   | 'slitherlink'
   | 'shadow_match'
-  | 'text_ajoure';
+  | 'text_ajoure'
+  | 'fenetres'
+  | 'static_local';
 
 export interface WheelSegment {
   id: string;

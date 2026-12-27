@@ -1,0 +1,112 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Valbrume · Trois nouveaux jeux</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#233c42;background:#f5efe2;font:15px/1.45 system-ui,sans-serif}main{max-width:970px;margin:auto;padding:16px}nav,section,footer,header{display:flex;align-items:center;gap:7px;flex-wrap:wrap}nav{margin:0 0 16px}header{justify-content:space-between}small{font-size:11px;letter-spacing:2px;color:#913e37;font-weight:800}h1{font:normal clamp(27px,4.3vw,40px) Georgia,serif;margin:5px 0 12px}button{font:600 14px system-ui;color:inherit;cursor:pointer;background:#fffcf4;border:1px solid #d5c7ac;padding:10px 13px;border-radius:10px}button[aria-pressed=true],#run,#more{background:#245650;color:white;border-color:#245650}button:disabled{opacity:.5;cursor:default}button:hover{border-color:#9c4a39}button:focus-visible,[data-i]:focus-visible{outline:3px solid #ea9752}#text{margin:12px 0;font-size:14px}#board{padding:10px;overflow:auto;background:radial-gradient(ellipse at top,#344e58,#122c37);border-radius:16px;box-shadow:0 4px 10px #233c4218}svg{display:block;width:100%;margin:auto;user-select:none}svg.dial,svg.stock{max-width:min(53vh,460px)}[data-i]{cursor:pointer;touch-action:manipulation}[data-i]:hover{filter:brightness(1.15)}#bar{display:flex;justify-content:space-between;align-items:center;margin:10px 0;gap:8px;flex-wrap:wrap}#pad{display:flex;justify-content:center;gap:5px}#pad button{font-size:22px;padding:5px 14px}#msg{font-weight:bold;min-height:23px;margin:9px 0;color:#803d33}#msg.ok{color:#21604a}#stats{font-weight:600;font-size:14px}#local{font-size:12px;color:#556662;margin-top:12px}#fresh{margin-left:auto}#level button{flex:1}#mobile{display:none}nav button{flex:auto}#games button[aria-pressed=true]{background:#70394b}footer{margin-top:8px}[hidden]{display:none!important}
+@media(max-width:640px){main{padding:10px}button{padding:10px 7px;font-size:12px}#level{gap:3px}#mobile{display:block;font-size:12px}nav button{font-size:13px}#fresh{margin-left:0}#board{padding:5px}#pad{width:100%}#pad button{flex:1}#text{font-size:13px}}
+</style>
+<main><nav id="games" aria-label="Jeu"></nav><header><small>VALBRUME · SALON DE JEUX</small><span id="stats"></span></header><h1 id="title"></h1><section id="level" aria-label="Difficulté"></section><div id="text"></div>
+<div id="board"></div><div id="bar"><strong id="steps"></strong></div>
+<div id="msg" role="status"></div><footer><button id="undo">Annuler</button><button id="reset">Recommencer</button><button id="hint">Un indice</button><button id="fresh">Nouvelle partie</button><button id="more" hidden>Partie suivante →</button></footer>
+<div id="local">Progression enregistrée sur ce navigateur · Chaque difficulté a sa propre partie.</div></main>
+<script>
+let seed=1,lv=0
+function rand(n){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return Math.floor(seed*n/4294967296)}
+function startSeed(g,l,k){lv=l;seed=(Math.imul(k,2654435761)+l*73157+g*33529+167)>>>0}
+function near(i,n){return [i-n,i+n,...(i%n?[i-1]:[]),...(i%n<n-1?[i+1]:[])].filter(x=>x>=0&&x<n*n)}
+function pos(i,n){return 'ligne '+(1+Math.floor(i/n))+', colonne '+(1+i%n)}
+function cell(i,n,label,html){return '<g data-i="'+i+'" role="button" tabindex="0" aria-label="'+pos(i,n)+' '+label+'" transform="translate('+i%n*60+' '+Math.floor(i/n)*60+')">'+html+'</g>'}
+function grid(n,c){return '<svg class="stock" viewBox="0 0 '+n*60+' '+n*60+'">'+c.join('')+'</svg>'}
+function nuits(){
+const n=lv+4,N=n*n
+function move(a,i){for(let j of [i,...near(i,n)])a[j]^=1;return a}
+function solve(a){
+ let best
+ for(let x=0;x<1<<n;x++){
+ let v=a.slice(),path=[]
+ for(let i=0;i<N;i++)if(i<n?(x>>i)&1:!v[i-n]){move(v,i);path.push(i)}
+ if(v.every(Boolean)&&(!best||path.length<best.length))best=path
+ }return best
+}
+function gen(){
+ let b
+ for(let k=0;k<40;k++){
+ let a=Array(N).fill(1)
+ for(let i=0;i<N;i++)if(rand(2))move(a,i)
+ let sol=solve(a)
+ if(!b||sol.length>b.sol.length)b={a,sol}
+ if(sol.length>=[4,8,15,22][lv])break
+ }
+ return b
+}
+function show(a){
+return grid(n,a.map((v,i)=>cell(i,n,v?'allumée':'éteinte',`
+<rect x="3" y="2" width="54" height="56" rx="6" fill="${v?'#c8805d':'#546977'}"/>
+<path d="M11 53V25A19 19 0 0 1 49 25V53Z" fill="${v?'#ffe193':'#122539'}" stroke="#e4d3b3" stroke-width="2"/>
+<path d="M30 7V53M11 26H49M7 54H53" stroke="#795544" stroke-width="3"/>
+${v?'<path d="M40 31l2 6 5 2-5 2-2 6-2-6-5-2 5-2Z" fill="white"/>':'<path d="M18 29l24 20M42 29L18 49" stroke="#85949a" stroke-width="1.5"/>'}`)))
+}
+return {gen,move,show,win:a=>a.every(Boolean),hint:a=>'Touche '+pos(solve(a)[0],n)+'.',stats:(a,b)=>a.filter(Boolean).length+' / '+N+' éclairées · minimum initial : '+b.sol.length,help:'Illumine toute la façade. Chaque fenêtre que tu touches change d’état avec ses voisines du haut, du bas, de gauche et de droite. Les diagonales restent intactes. Deux clics au même endroit s’annulent.',goal:'La dernière fenêtre s’illumine. Valbrume peut commencer la fête !'}
+}
+
+const engines=[nuits,null,null],titles=['Les lumières de Valbrume','Le jardin municipal','Les vitraux de Valbrume'],tabs=['Lumières','Jardin','Vitraux'],levels=['Facile','Intermédiaire','Difficile','Expert'],$=id=>document.getElementById(id)
+let index=0,game,b,a,s,cache={},timer=null,frame=0,lastKey
+const key=()=> 'vb.suite.v1.'+index+'.'+lv
+function save(){
+ cache[key()]=s
+ try{localStorage.setItem(key(),JSON.stringify(s));localStorage.setItem('vb.suite.level.'+index,String(lv))}catch{$('local').textContent='Stockage bloqué. La progression reste disponible tant que cet onglet est ouvert.'}
+}
+function restore(){
+ try{return JSON.parse(localStorage.getItem(key()))||cache[key()]}catch{return cache[key()]}
+}
+function msg(t){$('msg').textContent=t}
+function replay(){a=b.a.slice();for(const i of s.moves)a=game.move(a,i,b)}
+function load(i,l,next=false){
+ clearInterval(timer);timer=null;frame=0;index=i
+ if(l==null){try{l=Number(localStorage.getItem('vb.suite.level.'+index))}catch{l=0}}
+ lv=[0,1,2,3].includes(l)?l:0
+ let old=restore()
+ s=!old||next?{num:(old?.num||0)+1,moves:[],won:false}:old
+ startSeed(index,lv,s.num);game=engines[index]();b=game.gen(s.num);replay()
+ $('games').hidden=engines.filter(Boolean).length===1
+ $('games').innerHTML=tabs.map((x,j)=>engines[j]?'<button aria-pressed="'+(j===i)+'" onclick="load('+j+')">'+x+'</button>':'').join('')
+ $('level').innerHTML=levels.map((x,j)=>'<button aria-pressed="'+(j===lv)+'" onclick="load(index,'+j+')">'+x+'</button>').join('')
+ $('title').textContent=titles[i];$('text').textContent=game.help
+
+ $('board').scrollLeft=0;msg('');draw();save()
+}
+function draw(){
+ $('board').innerHTML=game.show(a,b,frame)
+ $('stats').textContent='Partie nº '+s.num
+ $('steps').textContent=s.moves.length+' coups · '+game.stats(a,b)
+ $('hint').disabled=s.won; $('undo').disabled=!s.moves.length||s.won||!!timer
+ $('hint').hidden=lv===3||s.won;$('more').hidden=!s.won;$('fresh').hidden=s.won
+
+ $('msg').className=s.won?'ok':''
+ if(s.won)msg(game.goal)
+
+}
+function victory(){
+ if(s.won)return
+ s.won=true;save();draw()
+}
+function move(i){
+ if(s.won||timer)return
+ let v=game.move(a.slice(),i,b)
+ if(!v){msg('Passage bloqué. Essaie un autre côté.');return}
+ frame=0;a=v;s.moves.push(i);msg('')
+ if(game.win(a,b))victory();else persistAndDraw()
+}
+function persistAndDraw(){save();draw()}
+function pick(e){
+ let g=e.target.closest('[data-i]');if(!g)return
+ let i=Number(g.dataset.i);move(i)
+ if(e.type==='keydown')$('board').querySelector('[data-i="'+i+'"]')?.focus()
+}
+$('board').onclick=pick
+$('board').onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();pick(e)}}
+$('undo').onclick=()=>{s.moves.pop();frame=0;replay();msg('');persistAndDraw()}
+$('reset').onclick=()=>{clearInterval(timer);timer=null;s.moves=[];s.won=false;save();load(index,lv)}
+$('fresh').onclick=()=>{if(!s.moves.length||confirm('Remplacer cette partie par une nouvelle grille ?'))load(index,lv,true)}
+$('more').onclick=()=>load(index,lv,true)
+$('hint').onclick=()=>msg(game.hint(a,b))
+load(index)
+</script></html>

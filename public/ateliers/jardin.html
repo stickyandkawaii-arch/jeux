@@ -1,0 +1,166 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Valbrume · Trois nouveaux jeux</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#233c42;background:#f5efe2;font:15px/1.45 system-ui,sans-serif}main{max-width:970px;margin:auto;padding:16px}nav,section,footer,header{display:flex;align-items:center;gap:7px;flex-wrap:wrap}nav{margin:0 0 16px}header{justify-content:space-between}small{font-size:11px;letter-spacing:2px;color:#913e37;font-weight:800}h1{font:normal clamp(27px,4.3vw,40px) Georgia,serif;margin:5px 0 12px}button{font:600 14px system-ui;color:inherit;cursor:pointer;background:#fffcf4;border:1px solid #d5c7ac;padding:10px 13px;border-radius:10px}button[aria-pressed=true],#run,#more{background:#245650;color:white;border-color:#245650}button:disabled{opacity:.5;cursor:default}button:hover{border-color:#9c4a39}button:focus-visible,[data-i]:focus-visible{outline:3px solid #ea9752}#text{margin:12px 0;font-size:14px}#board{padding:10px;overflow:auto;background:radial-gradient(ellipse at top,#344e58,#122c37);border-radius:16px;box-shadow:0 4px 10px #233c4218}svg{display:block;width:100%;margin:auto;user-select:none}svg.dial,svg.stock{max-width:min(53vh,460px)}[data-i]{cursor:pointer;touch-action:manipulation}[data-i]:hover{filter:brightness(1.15)}#bar{display:flex;justify-content:space-between;align-items:center;margin:10px 0;gap:8px;flex-wrap:wrap}#pad{display:flex;justify-content:center;gap:5px}#pad button{font-size:22px;padding:5px 14px}#msg{font-weight:bold;min-height:23px;margin:9px 0;color:#803d33}#msg.ok{color:#21604a}#stats{font-weight:600;font-size:14px}#local{font-size:12px;color:#556662;margin-top:12px}#fresh{margin-left:auto}#level button{flex:1}#mobile{display:none}nav button{flex:auto}#games button[aria-pressed=true]{background:#70394b}footer{margin-top:8px}[hidden]{display:none!important}
+@media(max-width:640px){main{padding:10px}button{padding:10px 7px;font-size:12px}#level{gap:3px}#mobile{display:block;font-size:12px}nav button{font-size:13px}#fresh{margin-left:0}#board{padding:5px}#pad{width:100%}#pad button{flex:1}#text{font-size:13px}}
+</style>
+<main><nav id="games" aria-label="Jeu"></nav><header><small>VALBRUME · SALON DE JEUX</small><span id="stats"></span></header><h1 id="title"></h1><section id="level" aria-label="Difficulté"></section><div id="text"></div>
+<div id="board"></div><div id="bar"><strong id="steps"></strong></div>
+<div id="msg" role="status"></div><footer><button id="undo">Annuler</button><button id="reset">Recommencer</button><button id="hint">Un indice</button><button id="fresh">Nouvelle partie</button><button id="more" hidden>Partie suivante →</button></footer>
+<div id="local">Progression enregistrée sur ce navigateur · Chaque difficulté a sa propre partie.</div></main>
+<script>
+let seed=1,lv=0
+function rand(n){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return Math.floor(seed*n/4294967296)}
+function startSeed(g,l,k){lv=l;seed=(Math.imul(k,2654435761)+l*73157+g*33529+167)>>>0}
+function near(i,n){return [i-n,i+n,...(i%n?[i-1]:[]),...(i%n<n-1?[i+1]:[])].filter(x=>x>=0&&x<n*n)}
+function pos(i,n){return 'ligne '+(1+Math.floor(i/n))+', colonne '+(1+i%n)}
+function cell(i,n,label,html){return '<g data-i="'+i+'" role="button" tabindex="0" aria-label="'+pos(i,n)+' '+label+'" transform="translate('+i%n*60+' '+Math.floor(i/n)*60+')">'+html+'</g>'}
+function grid(n,c){return '<svg class="stock" viewBox="0 0 '+n*60+' '+n*60+'">'+c.join('')+'</svg>'}
+function verger(){
+const n=lv+5,N=n*n,colors=['#e7c883','#93cabe','#d89a99','#a4bce4','#bbd58c','#ceb2dd','#eeac7c','#dbd5c6']
+function count(zone){
+ let hits=0
+ function visit(r,cols,z,last){
+ if(hits>=2)return
+ if(r===n){hits++;return}
+ for(let j=0;j<n;j++){
+ let t=1<<zone[r*n+j]
+ if(!(cols&1<<j)&&!(z&t)&&Math.abs(j-last)>1)visit(r+1,cols|1<<j,z|t,j)
+ }}
+ visit(0,0,0,-2);return hits
+}
+function gen(num){
+if(lv>=2){
+ let pool=[["0001444200144424444334444333444433344555634455566", "0000111001111100111123333312443333564455556444555", "4400111444411124443312444331444435544455554445665", "0033222311322233332223332222335224235555463555666", "0033111023331102331113333333336355433665546666654", "0233331022333132333333333344553444455554445556666", "0011111201133324133334443333444333344433354446665", "5500111555511255554223555444355444455555545555666", "0000111301111130111223344422334442253444445544466", "2000000222001122200532222553445555564555556455555", "0000011000001122221113442555364255566655556655555", "0001111211111121511335551333555334455555645555564", "2200011222111162222336625333644533364556336666666", "0004444020041122204442334444444444544445554446665", "2000041222044123444442333444233344455554446655555", "0000004000310422331042333344533444454444465544446", "0011133255133325513335553333555534455533645553366", "0012222111222233332223333222333354433355463355446", "0031111233111423344443335444333544633556663366666", "0011122301112233312223332222333442234444553444665", "1003322113332233333325333342553334455366666666666", "1111000111100031111203111124331114436554446666444", "1111000111133342233334333333433335343633534663333", "1330000133300033332225533244553324455555465555546", "2200011322001132220113222000444200044444556644555", "0011111111111111133321113342113344415566665556666", "1133220113322011342221334222143442254444445466444", "1111102111110233114223314444334444653444665444666", "1222200122222222233332443333444333355555555555665", "2221100222213322223332222333455233345555334665533", "3311110331122033144225314444531444454444445444666", "0001222031122233352223335544333554433355463333546", "1113300111330244433224443333554444355666635566663", "4422220144222013422253342225364425566655556665555", "0000000200001125000042530444553344455344446666444", "0000011202211122221113442555344225566455556645555", "0000111022011102203134423333442333364433356443355", "0022211022221102222112222331224433122243352266335", "1110000111100011112225112223555444356666665666666", "1444400144340211334421333444533344455644445566444", "1433320143332014333224443333444553344455554665555", "2211000222133322213342223334222223455564445566444", "0033111223111122311113331115333145536664556666666", "0006331442633144263114666355466665546666556666665", "0022211022223122222312222533422255342265554266665", "2033333201133322333332235333225534455555665555566", "2000000221111122224412244433224445642445564444456", "0222111022244122234443333444555554655556665555666"], ["4111100244441122444433324444433244444444477544446775444467755544", "3311100233111002431122224333662245536666555366665556666677556666", "0000111100001111220331112333333122334444223446552234765533377655", "3311111033111110331111223355555234455555374655557746555577755555", "2200011122211111222211112222613142266631445666665556666677556666", "1223330012235333222553334425533644555666455555664777555647775556", "0000444413424444134244443344444544444445466666556666665566666677", "5551100055512200555552335455553344555555644555556667755567777775", "0011111233112222333222224433222246666255666666556666667566666675", "0000122231111122311162223156622235566444557666665576666677766666", "2220001122220111222201112222333344222333455553336665553367755555", "3333100233331222333333224333362244333626445366664756666647566666", "3333100033331204333312243333644433666444756664647566646477666666", "2222001122222213222222332222233344222333555666337666666377666663", "1111112011111120333111223331611134416611744665567446666677466666", "0000222211122233122222232222223344444233444442534664445377664455", "1110000011111300111113225553332244553333645533336475333367755333", "2244000122443301244433332444443355444444555554446655574466777777", "1220022312222233222233332233333322333443253344462544447622477776", "3112220031222222332222223342422434444444344445544444665547776655", "1122220011222333222233332555333355555443555566667555566677555566", "4445100044451022444553224445332544455555445555556477555566775555", "0011144411111444111224443314444566644455666655556666677766666777", "2222001155222111555523335455333344455553444555556475555566777555", "0000222210002222102222223332222244442222444555664445756647777776", "0002222231122222333322223334222234442266377755663777776637777766", "2210005521103355211333556663645566666455666667756667777566667777", "1000000213000022332222223332222233333445333334553333647733336677", "3000011132222441344424443444444444444466755446667555666677556666", "1110044411100444112224446223344465555544666555546666577766667777", "2011111320313333223133333333333333333444333334453366677533666777", "0000022100002221220022232222233354422333552233337722266677222666", "4411100244431222444322224443322544444555444445557666655577766555", "0011222233122222333222223333224433366444333664553366665766666677", "1222220012222202122222223334222533344225766662257666622277666622", "0111555301115553222155334444555344444555444445554467775544677777", "0000333302211333423333334263336346633365666666656666667766666677", "7000000270001002700015527333355574435555766335557763555577735555", "0000334420113344203334442033354466635554666655556666757566667777", "1102233311022333222243334444443344444453666477536666777366677773"]][lv-2],k=num-1,pattern=pool[k%pool.length],flip=Math.floor(k/pool.length)%8
+ let zone=Array.from(pattern,Number),sol=[]
+ for(let i=0;i<N;i++){
+ let x=i%n,y=Math.floor(i/n)
+ if(flip&1)x=n-1-x
+ if(flip&2)y=n-1-y
+ if(flip&4)[x,y]=[y,x]
+ zone[i]=(Number(pattern[y*n+x])+k)%n
+ }
+ function search(r,cols,z,last){
+ if(r===n)return true
+ for(let j=0;j<n;j++){
+ let t=1<<zone[r*n+j]
+ if(!(cols&1<<j)&&!(z&t)&&Math.abs(j-last)>1){
+ sol.push(r*n+j)
+ if(search(r+1,cols|1<<j,z|t,j))return true
+ sol.pop()
+ }}
+ return false
+ }
+ search(0,0,0,-2)
+ return {a:Array(N).fill(0),sol,zone}
+}
+
+ let best,score=-1
+ for(let attempt=0;attempt<400;attempt++){
+ let cols=Array.from({length:n},(_,i)=>i),sol=[]
+ function arrange(){
+ if(!cols.length)return true
+ let k=rand(cols.length)
+ for(let j=0;j<cols.length;j++){
+ let t=(j+k)%cols.length,c=cols[t]
+ if(sol.length&&Math.abs(sol.at(-1)%n-c)<2)continue
+ cols.splice(t,1);sol.push(sol.length*n+c)
+ if(arrange())return true
+ sol.pop();cols.splice(t,0,c)
+ }return false
+ }
+ arrange()
+ let zone=Array(N).fill(-1),front=[]
+ function claim(i,color){zone[i]=color;for(let j of near(i,n))if(zone[j]<0)front.push([j,color])}
+ sol.forEach(claim)
+ while(front.length){
+ let j=rand(front.length),[i,color]=front[j];front[j]=front.at(-1);front.pop()
+ if(zone[i]<0)claim(i,color)
+ }
+ if(count(zone)!==1)continue
+ let min=Math.min(...sol.map((_,j)=>zone.filter(v=>v===j).length))
+ if(min>score){best={zone,sol,a:Array(N).fill(0)};score=min}
+ if(min>=lv+1)break
+ }
+ if(!best){
+ let sol=Array.from({length:n},(_,i)=>i*n+(i<Math.ceil(n/2)?2*i:2*(i-Math.ceil(n/2))+1))
+ let zone=Array(N).fill(0);sol.forEach((v,i)=>zone[v]=i);best={zone,sol,a:Array(N).fill(0)}
+ }
+ return best
+}
+function bad(a,b,i){return a.some((v,j)=>v===1&&i!==j&&(i%n===j%n||Math.floor(i/n)===Math.floor(j/n)||b.zone[i]===b.zone[j]||Math.abs(i%n-j%n)<=1&&Math.abs(Math.floor(i/n)-Math.floor(j/n))<=1))}
+function show(a,b){
+ return grid(n,a.map((v,i)=>{
+ let r=b.zone[i],clash=v===1&&bad(a,b,i)
+ let svg=`<rect width="60" height="60" fill="${colors[r]}" stroke="#253e3c44"/><text x="5" y="15" font-size="13" fill="#263e40">${'ABCDEFGH'[r]}</text>`
+ for(let [k,d] of [[-1,'M1 0V60'],[1,'M59 0V60'],[-n,'M0 1H60'],[n,'M0 59H60']])if(!near(i,n).includes(i+k)||b.zone[i+k]!==r)svg+='<path d="'+d+'" stroke="#27443e" stroke-width="3"/>'
+ if(v===1)svg+=`<path d="M30 33V52" stroke="#743e25" stroke-width="7"/><path d="M30 7L16 26H22L11 42H49L38 26H44Z" fill="${clash?'#ad1833':'#115844'}" stroke="#fff9dc" stroke-width="2"/>${clash?'<text x="30" y="37" fill="white" text-anchor="middle" font-weight="bold">!</text>':''}`
+ if(v===2)svg+='<path d="M21 21l20 20M41 21L21 41" stroke="#364144" stroke-width="4"/>'
+ return cell(i,n,'parcelle '+'ABCDEFGH'[r]+[' libre',' plantée',' barrée'][v],svg)
+ }))
+}
+return {gen,count,show,move(a,i){a[i]=(a[i]+1)%3;return a},win:(a,b)=>a.filter(x=>x===1).length===n&&a.every((v,i)=>v!==1||!bad(a,b,i)),stats:a=>a.filter(x=>x===1).length+' / '+n+' arbres',hint:(a,b)=>{let j=a.findIndex((v,i)=>v===1&&!b.sol.includes(i));return j>=0?'Retire l’arbre '+pos(j,n)+'.':'Plante un arbre '+pos(b.sol.find(i=>a[i]!==1),n)+'.'},help:'Plante exactement un arbre par ligne, par colonne et par parcelle de même lettre. Les arbres ne peuvent pas se toucher, même en diagonale. Touche une case pour passer de vide à arbre, croix puis vide. La croix sert de note. Un arbre rouge signale un conflit.',goal:'Le plan de plantation est prêt pour les jardiniers !'}
+}
+
+const engines=[null,verger,null],titles=['Les lumières de Valbrume','Le jardin municipal','Les vitraux de Valbrume'],tabs=['Lumières','Jardin','Vitraux'],levels=['Facile','Intermédiaire','Difficile','Expert'],$=id=>document.getElementById(id)
+let index=1,game,b,a,s,cache={},timer=null,frame=0,lastKey
+const key=()=> 'vb.suite.v1.'+index+'.'+lv
+function save(){
+ cache[key()]=s
+ try{localStorage.setItem(key(),JSON.stringify(s));localStorage.setItem('vb.suite.level.'+index,String(lv))}catch{$('local').textContent='Stockage bloqué. La progression reste disponible tant que cet onglet est ouvert.'}
+}
+function restore(){
+ try{return JSON.parse(localStorage.getItem(key()))||cache[key()]}catch{return cache[key()]}
+}
+function msg(t){$('msg').textContent=t}
+function replay(){a=b.a.slice();for(const i of s.moves)a=game.move(a,i,b)}
+function load(i,l,next=false){
+ clearInterval(timer);timer=null;frame=0;index=i
+ if(l==null){try{l=Number(localStorage.getItem('vb.suite.level.'+index))}catch{l=0}}
+ lv=[0,1,2,3].includes(l)?l:0
+ let old=restore()
+ s=!old||next?{num:(old?.num||0)+1,moves:[],won:false}:old
+ startSeed(index,lv,s.num);game=engines[index]();b=game.gen(s.num);replay()
+ $('games').hidden=engines.filter(Boolean).length===1
+ $('games').innerHTML=tabs.map((x,j)=>engines[j]?'<button aria-pressed="'+(j===i)+'" onclick="load('+j+')">'+x+'</button>':'').join('')
+ $('level').innerHTML=levels.map((x,j)=>'<button aria-pressed="'+(j===lv)+'" onclick="load(index,'+j+')">'+x+'</button>').join('')
+ $('title').textContent=titles[i];$('text').textContent=game.help
+
+ $('board').scrollLeft=0;msg('');draw();save()
+}
+function draw(){
+ $('board').innerHTML=game.show(a,b,frame)
+ $('stats').textContent='Partie nº '+s.num
+ $('steps').textContent=s.moves.length+' coups · '+game.stats(a,b)
+ $('hint').disabled=s.won; $('undo').disabled=!s.moves.length||s.won||!!timer
+ $('hint').hidden=lv===3||s.won;$('more').hidden=!s.won;$('fresh').hidden=s.won
+
+ $('msg').className=s.won?'ok':''
+ if(s.won)msg(game.goal)
+
+}
+function victory(){
+ if(s.won)return
+ s.won=true;save();draw()
+}
+function move(i){
+ if(s.won||timer)return
+ let v=game.move(a.slice(),i,b)
+ if(!v){msg('Passage bloqué. Essaie un autre côté.');return}
+ frame=0;a=v;s.moves.push(i);msg('')
+ if(game.win(a,b))victory();else persistAndDraw()
+}
+function persistAndDraw(){save();draw()}
+function pick(e){
+ let g=e.target.closest('[data-i]');if(!g)return
+ let i=Number(g.dataset.i);move(i)
+ if(e.type==='keydown')$('board').querySelector('[data-i="'+i+'"]')?.focus()
+}
+$('board').onclick=pick
+$('board').onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();pick(e)}}
+$('undo').onclick=()=>{s.moves.pop();frame=0;replay();msg('');persistAndDraw()}
+$('reset').onclick=()=>{clearInterval(timer);timer=null;s.moves=[];s.won=false;save();load(index,lv)}
+$('fresh').onclick=()=>{if(!s.moves.length||confirm('Remplacer cette partie par une nouvelle grille ?'))load(index,lv,true)}
+$('more').onclick=()=>load(index,lv,true)
+$('hint').onclick=()=>msg(game.hint(a,b))
+load(index)
+</script></html>

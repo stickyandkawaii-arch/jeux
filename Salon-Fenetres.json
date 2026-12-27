@@ -1,0 +1,112 @@
+[
+  {
+    "id": "vb-fenetres-27-0",
+    "title": "Les fenêtres de Valbrume · Rue des Orangers",
+    "description": "Retrouve les décorateurs et les motifs des fenêtres avant la nuit des lanternes. Quatre difficultés au choix.",
+    "gameType": "fenetres",
+    "category": "Logique",
+    "shortCode": "VBFEN270",
+    "creatorName": "Sticky & Kawaii",
+    "themeColor": "#215852",
+    "accessType": "public",
+    "isClubGame": false,
+    "isDraft": true,
+    "visibility": "individual",
+    "createdAt": 1798362000010,
+    "data": {
+      "streetIndex": 0
+    },
+    "settings": {
+      "allowRetry": true,
+      "showLeaderboard": false
+    }
+  },
+  {
+    "id": "vb-fenetres-27-1",
+    "title": "Les fenêtres de Valbrume · Rue des Platanes",
+    "description": "Retrouve les décorateurs et les motifs des fenêtres avant la nuit des lanternes. Quatre difficultés au choix.",
+    "gameType": "fenetres",
+    "category": "Logique",
+    "shortCode": "VBFEN271",
+    "creatorName": "Sticky & Kawaii",
+    "themeColor": "#215852",
+    "accessType": "public",
+    "isClubGame": false,
+    "isDraft": true,
+    "visibility": "individual",
+    "createdAt": 1798362000011,
+    "data": {
+      "streetIndex": 1
+    },
+    "settings": {
+      "allowRetry": true,
+      "showLeaderboard": false
+    }
+  },
+  {
+    "id": "vb-fenetres-27-2",
+    "title": "Les fenêtres de Valbrume · Avenue des Tilleuls",
+    "description": "Retrouve les décorateurs et les motifs des fenêtres avant la nuit des lanternes. Quatre difficultés au choix.",
+    "gameType": "fenetres",
+    "category": "Logique",
+    "shortCode": "VBFEN272",
+    "creatorName": "Sticky & Kawaii",
+    "themeColor": "#215852",
+    "accessType": "public",
+    "isClubGame": false,
+    "isDraft": true,
+    "visibility": "individual",
+    "createdAt": 1798362000012,
+    "data": {
+      "streetIndex": 2
+    },
+    "settings": {
+      "allowRetry": true,
+      "showLeaderboard": false
+    }
+  },
+  {
+    "id": "vb-fenetres-27-3",
+    "title": "Les fenêtres de Valbrume · Avenue de la Gare",
+    "description": "Retrouve les décorateurs et les motifs des fenêtres avant la nuit des lanternes. Quatre difficultés au choix.",
+    "gameType": "fenetres",
+    "category": "Logique",
+    "shortCode": "VBFEN273",
+    "creatorName": "Sticky & Kawaii",
+    "themeColor": "#215852",
+    "accessType": "public",
+    "isClubGame": false,
+    "isDraft": true,
+    "visibility": "individual",
+    "createdAt": 1798362000013,
+    "data": {
+      "streetIndex": 3
+    },
+    "settings": {
+      "allowRetry": true,
+      "showLeaderboard": false
+    }
+  },
+  {
+    "id": "vb-fenetres-27-4",
+    "title": "Les fenêtres de Valbrume · Rue des Marguerites",
+    "description": "Retrouve les décorateurs et les motifs des fenêtres avant la nuit des lanternes. Quatre difficultés au choix.",
+    "gameType": "fenetres",
+    "category": "Logique",
+    "shortCode": "VBFEN274",
+    "creatorName": "Sticky & Kawaii",
+    "themeColor": "#215852",
+    "accessType": "public",
+    "isClubGame": false,
+    "isDraft": true,
+    "visibility": "individual",
+    "createdAt": 1798362000014,
+    "data": {
+      "streetIndex": 4
+    },
+    "settings": {
+      "allowRetry": true,
+      "showLeaderboard": false
+    }
+  }
+]

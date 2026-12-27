@@ -74,6 +74,7 @@ import { FutoshikiPlayer } from './players/FutoshikiPlayer';
 import { HashiPlayer } from './players/HashiPlayer';
 import { SlitherlinkPlayer } from './players/SlitherlinkPlayer';
 import { ShadowMatchPlayer } from './players/ShadowMatchPlayer';
+import { FenetresPlayer } from './players/FenetresPlayer';
 import { Play, Trophy, Sparkles, User, CheckCircle2, AlertCircle, LogOut, Lock, RotateCcw, Save, ShieldCheck, Pause, Heart, ExternalLink, Eye, Maximize2, X, Home, ArrowLeft, MoreVertical, Backpack, Compass, KeyRound, FileText } from 'lucide-react';
 import { LoginScreen } from './SubscriberViews';
 import { OfficialShopHeader } from './OfficialShopHeader';
@@ -2876,6 +2877,12 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                         setData={() => {}}
                       />
                     </div>
+                  )}
+                  {game.gameType === 'fenetres' && (
+                    <FenetresPlayer
+                      gameData={game.data}
+                      onComplete={handleComplete}
+                    />
                   )}
                   {game.gameType === 'logical_sequence' && (
                     <LogicSequencePlayer

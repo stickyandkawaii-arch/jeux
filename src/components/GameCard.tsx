@@ -18,6 +18,7 @@ import {
   Trophy,
 } from 'lucide-react';
 import { getGameCategory, getGameShortUrl } from '../utils/categoriesAndUrls';
+import { isStaticLocalGame } from '../data/staticGamesRegistry';
 import { getThemeUiTokens, useSiteTheme } from '../utils/siteTheme';
 
 interface GameCardProps {
@@ -614,6 +615,49 @@ export const GameThumbnailVignette: React.FC<{ game: GameItem }> = ({ game }) =>
     );
   }
 
+  if (gameType === 'fenetres') {
+    const streetNames = [
+      'Rue des Orangers',
+      'Rue des Platanes',
+      'Avenue des Tilleuls',
+      'Avenue de la Gare',
+      'Rue des Marguerites',
+    ];
+    const idx = Number.isInteger(game.data?.streetIndex) ? game.data.streetIndex : -1;
+    const streetLabel = idx >= 0 && idx < streetNames.length ? streetNames[idx] : 'Valbrume';
+    return (
+      <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
+        <div className="w-10 h-10 rounded-lg bg-[#142B40] border border-[#C99A3B]/60 flex items-center justify-center shrink-0">
+          <div className="w-5 h-5 rounded-xs bg-[#FFE29A] border-2 border-[#FFF3D4] flex items-center justify-center text-[11px] text-[#96492F] font-bold">
+            ★
+          </div>
+        </div>
+        <div className="min-w-0 flex-1 overflow-hidden text-left">
+          <div className="text-xs font-semibold text-[#1E1B18] truncate">Les fenêtres de Valbrume</div>
+          <div className="text-[11px] text-[#5C534A] truncate">{streetLabel} · 4 niveaux</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (gameType === 'static_local' || isStaticLocalGame(game)) {
+    const d = (game.data || {}) as Record<string, any>;
+    const icon = d.staticIcon || '🎮';
+    const label = d.staticBadgeLabel || 'Jeu local';
+    const subtitle = d.staticSubtitle || '4 niveaux · Hors ligne';
+    return (
+      <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-2.5 my-2.5 flex items-center gap-3 max-w-full overflow-hidden">
+        <div className="w-10 h-10 rounded-lg bg-[#245650] border border-[#C99A3B]/60 flex items-center justify-center text-lg shrink-0 shadow-2xs">
+          <span aria-hidden="true">{icon}</span>
+        </div>
+        <div className="min-w-0 flex-1 overflow-hidden text-left">
+          <div className="text-xs font-semibold text-[#1E1B18] truncate">{label}</div>
+          <div className="text-[11px] text-[#5C534A] truncate">{subtitle}</div>
+        </div>
+      </div>
+    );
+  }
+
   // Fallback vignette
   return (
     <div className="bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-3 my-2.5 flex items-center gap-3 text-xs max-w-full overflow-hidden">
@@ -777,14 +821,20 @@ export const GameCard: React.FC<GameCardProps> = ({
         return 'Jeu des ombres';
       case 'logigramme':
         return 'Logigramme';
+      case 'fenetres':
+        return 'Les fenêtres de Valbrume';
+      case 'static_local':
+        return String((game.data as any)?.staticBadgeLabel || 'Jeu local');
       default:
         return type;
     }
   };
 
+  const isStaticLocal = isStaticLocalGame(game);
   const typeLabel = getGameTypeLabel(game.gameType);
   const category = getGameCategory(game);
-  const isMailClubExclusive = game.accessType === 'subscribers' || game.accessType === 'members';
+  const isMailClubExclusive = !isStaticLocal && (game.accessType === 'subscribers' || game.accessType === 'members');
+  const effectiveCanEdit = canEdit && !isStaticLocal;
 
   const handleCopyLink = () => {
     const playUrl = getGameShortUrl(game);
@@ -813,7 +863,7 @@ export const GameCard: React.FC<GameCardProps> = ({
       }
       return;
     }
-    if (canEdit && onEdit) {
+    if (effectiveCanEdit && onEdit) {
       onEdit(game);
     } else {
       onPlay(game);
@@ -840,7 +890,7 @@ export const GameCard: React.FC<GameCardProps> = ({
 
   const topMetadataRow = (
     <div className="flex items-start justify-between gap-2 mb-2.5">
-      {canEdit ? (
+      {effectiveCanEdit ? (
         <div className="flex flex-wrap items-center gap-1.5">
           {onToggleDraft ? (
             <button
@@ -884,7 +934,9 @@ export const GameCard: React.FC<GameCardProps> = ({
             {category} · {typeLabel}
           </span>
           <span className="text-[#D6CEC2]" aria-hidden="true">·</span>
-          {isUnlockedByCode && isMailClubExclusive ? (
+          {isStaticLocal ? (
+            <span className="font-semibold text-[#1B4332] whitespace-nowrap">Gratuit · Local</span>
+          ) : isUnlockedByCode && isMailClubExclusive ? (
             <span className="font-semibold text-[#21463A] whitespace-nowrap">Débloqué par code</span>
           ) : isMailClubExclusive ? (
             <span className="font-semibold text-[#8F2432] whitespace-nowrap">Mail Club Sticky</span>
@@ -894,7 +946,7 @@ export const GameCard: React.FC<GameCardProps> = ({
         </div>
       )}
 
-      {onToggleFavorite && (
+      {onToggleFavorite && !isStaticLocal && (
         <button
           type="button"
           onClick={(e) => {
@@ -916,14 +968,14 @@ export const GameCard: React.FC<GameCardProps> = ({
   );
 
   const actionFooterBar = (
-    <div className={`bg-gradient-to-r ${footerBarGradient} px-4 py-2.5 border-t border-[#C99A3B]/35 flex items-center justify-between gap-2`}>
+    <div className="mt-auto bg-gradient-to-r from-[#EBF4FA] via-[#F4FAFD] to-[#FFFFFF] px-4 py-2.5 border-t border-[#C4D7E3] flex items-center justify-between gap-2">
       <div className="flex items-center gap-2 min-w-0 flex-1 sm:flex-initial">
         {isLocked ? (
           isMemberSpace ? (
             <button
               type="button"
               onClick={onLockedClick}
-              className="flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 px-4 py-2.5 sm:py-2 bg-[#21463A] hover:bg-[#18352B] text-white border border-[#C99A3B]/45 rounded-xl sm:rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0"
+              className="flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 px-4 min-h-[40px] bg-[#21463A] hover:bg-[#18352B] text-white border border-[#C99A3B]/45 rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0"
             >
               <KeyRound className="w-3.5 h-3.5" style={{ color: tokens.highlightHex }} />
               <span>Débloquer</span>
@@ -932,7 +984,7 @@ export const GameCard: React.FC<GameCardProps> = ({
             <button
               type="button"
               onClick={onLockedClick}
-              className="flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 px-4 py-2.5 sm:py-2 bg-[#B82E3D] hover:bg-[#9E2431] text-white border border-[#C99A3B]/40 rounded-xl sm:rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0"
+              className="flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 px-4 min-h-[40px] bg-[#B82E3D] hover:bg-[#9E2431] text-white border border-[#C99A3B]/40 rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0"
             >
               <Lock className="w-3.5 h-3.5" />
               <span>Mail Club Sticky</span>
@@ -942,7 +994,7 @@ export const GameCard: React.FC<GameCardProps> = ({
               href={patreonUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 px-4 py-2.5 sm:py-2 bg-[#B82E3D] hover:bg-[#9E2431] text-white border border-[#C99A3B]/40 rounded-xl sm:rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0"
+              className="flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 px-4 min-h-[40px] bg-[#B82E3D] hover:bg-[#9E2431] text-white border border-[#C99A3B]/40 rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0"
             >
               <span>Mail Club Sticky</span>
               <ExternalLink className="w-3 h-3" />
@@ -952,14 +1004,14 @@ export const GameCard: React.FC<GameCardProps> = ({
           <button
             type="button"
             onClick={() => onPlay(game)}
-            className="flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 px-4 py-2.5 sm:py-2 bg-[#B82E3D] hover:bg-[#21463A] text-white border border-[#C99A3B]/45 rounded-xl sm:rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0 shadow-2xs"
+            className="flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 px-4 min-h-[40px] bg-[#B82E3D] hover:bg-[#21463A] text-white border border-[#C99A3B]/45 rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0 shadow-2xs"
           >
             <Play className="w-3.5 h-3.5 fill-current" />
             <span>Jouer</span>
           </button>
         )}
 
-        {onViewStats && (
+        {onViewStats && !isStaticLocal && (
           <button
             type="button"
             onClick={() => onViewStats(game)}
@@ -971,7 +1023,7 @@ export const GameCard: React.FC<GameCardProps> = ({
           </button>
         )}
 
-        {canEdit && (
+        {effectiveCanEdit && (
           <button
             type="button"
             onClick={handleCopyLink}
@@ -988,7 +1040,7 @@ export const GameCard: React.FC<GameCardProps> = ({
         )}
       </div>
 
-      {onDelete && (
+      {onDelete && !isStaticLocal && (
         <button
           type="button"
           onClick={() => setShowDeleteModal(true)}
@@ -1045,14 +1097,14 @@ export const GameCard: React.FC<GameCardProps> = ({
 
   if (layout === 'horizontal') {
     return (
-      <article className="relative bg-white rounded-2xl border border-[#C99A3B]/45 hover:border-[#21463A]/60 shadow-[0_6px_20px_rgba(33,70,58,0.06)] transition-all grid grid-cols-1 lg:grid-cols-12 items-stretch overflow-hidden group font-postal-sans">
+      <article className="relative bg-white hover:bg-[#FDFBF7] rounded-[20px] border border-[#A8C1D0] hover:border-[#4E82A6] shadow-[0_3px_12px_rgba(33,67,92,0.08)] hover:shadow-[0_6px_18px_rgba(33,67,92,0.12)] transition-all grid grid-cols-1 lg:grid-cols-12 items-stretch overflow-hidden group font-postal-sans h-full">
         <div
           aria-hidden="true"
           className={`lg:col-span-12 h-1.5 ${tokens.ribbonGradientClass}`}
         />
         <div
           onClick={handleCardClick}
-          className="lg:col-span-5 bg-[#FAF6EE] border-b lg:border-b-0 lg:border-r border-[#C99A3B]/35 px-4 py-2 sm:p-5 lg:p-6 flex flex-col justify-center cursor-pointer"
+          className="lg:col-span-5 bg-[#F4F9FC] border-b lg:border-b-0 lg:border-r border-[#C4D7E3] px-4 py-3 sm:p-5 lg:p-6 flex flex-col justify-center cursor-pointer"
           title={
             isLocked
               ? isMemberSpace
@@ -1138,13 +1190,13 @@ export const GameCard: React.FC<GameCardProps> = ({
   }
 
   return (
-    <article className="relative bg-white rounded-2xl border border-[#C99A3B]/45 hover:border-[#21463A]/60 shadow-[0_6px_20px_rgba(33,70,58,0.06)] transition-all flex flex-col justify-between overflow-hidden group font-postal-sans">
+    <article className="relative bg-white hover:bg-[#FDFBF7] rounded-[20px] border border-[#A8C1D0] hover:border-[#4E82A6] shadow-[0_3px_12px_rgba(33,67,92,0.08)] hover:shadow-[0_6px_18px_rgba(33,67,92,0.12)] transition-all flex flex-col justify-between overflow-hidden group font-postal-sans h-full">
       {/* Top Theme Ribbon */}
       <div
         aria-hidden="true"
         className={`w-full h-1.5 ${tokens.ribbonGradientClass}`}
       />
-      <div className="p-5 flex-1 flex flex-col">
+      <div className="p-4 flex-1 flex flex-col">
         {topMetadataRow}
 
         {/* CLICKABLE TITLE + THUMBNAIL */}
@@ -1156,14 +1208,14 @@ export const GameCard: React.FC<GameCardProps> = ({
               ? isMemberSpace
                 ? 'Réservé au Mail Club Sticky ou code courrier'
                 : 'Réservé aux membres du Mail Club Sticky'
-              : canEdit
+              : effectiveCanEdit
               ? 'Modifier ce jeu'
               : 'Lancer le jeu'
           }
         >
           <h3 className="font-editorial font-semibold text-[#1D3B31] text-base sm:text-lg mb-1 group-hover:text-[#B82E3D] transition-colors flex items-start justify-between gap-2">
             <span className="line-clamp-2 leading-snug flex-1 break-words">{game.title}</span>
-            {canEdit && (
+            {effectiveCanEdit && (
               <span className="shrink-0 text-[11px] font-semibold text-[#21463A] inline-flex items-center gap-1 mt-1">
                 <Edit3 className="w-3 h-3" />
                 <span>Éditer</span>
@@ -1171,7 +1223,7 @@ export const GameCard: React.FC<GameCardProps> = ({
             )}
           </h3>
 
-          {canEdit && (
+          {effectiveCanEdit && (
             <p className="text-[11px] font-medium text-[#5C534A] mb-1">
               {category} · {typeLabel}
             </p>

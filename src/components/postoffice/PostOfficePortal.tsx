@@ -39,6 +39,7 @@ import {
   HollySprigCorner,
 } from '../common/ChristmasThemeDecor';
 import { useSiteTheme } from '../../utils/siteTheme';
+import { MailClubPromoCard } from '../common/MailClubPromoCard';
 import { getPublicBaseUrl, isAdminEmail } from '../../utils/categoriesAndUrls';
 import { compressImageFileToDataUrl } from '../../utils/imageUpload';
 import postCounterImg from '../../assets/images/post_office_counter_1795943877340.jpg';
@@ -676,7 +677,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch relative z-10">
                     {activeHero.hideHeroImage ? (
                       <div className="lg:col-span-12 p-6 sm:p-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6 sm:gap-8">
-                        <div className="space-y-3 max-w-2xl flex-1">
+                        <div className="space-y-3 flex-1 min-w-0">
                           <DirectText
                             editing={isEditingHero}
                             value={activeHero.eyebrow || 'Mail Club · Sticky & Kawaii'}
@@ -745,7 +746,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                     ) : (
                       <>
                         <div className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-center space-y-6">
-                          <div className="space-y-3 max-w-xl">
+                          <div className="space-y-3 w-full">
                             <DirectText
                               editing={isEditingHero}
                               value={activeHero.eyebrow || 'Mail Club · Sticky & Kawaii'}
@@ -1046,6 +1047,12 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                 </div>
               )}
             </section>
+
+            <MailClubPromoCard
+              context="postoffice"
+              isSubscriber={isSubscriber}
+              onOpenMailClub={onSwitchToMailClub}
+            />
           </div>
         )}
       </main>

@@ -2,6 +2,7 @@ import { db, collection, doc, setDoc, deleteDoc, getDocs, query, limit, deserial
 import { GameItem, PlayerScore } from '../types';
 import { DEFAULT_GAMES } from '../data/defaultGames';
 import { deepCompressEmbeddedImages } from '../utils/imageUpload';
+import { dedupeGameList } from '../utils/gameImportDedupe';
 
 export const LAST_SYNC_KEY = 'gamecraft_last_cloud_sync';
 export const LAST_SYNC_SLOT_KEY = 'gamecraft_last_sync_slot';
@@ -478,6 +479,7 @@ export async function importFromJsonFile(file: File): Promise<{
   gamesCount: number;
   scoresCount: number;
   subscribersCount: number;
+  duplicatesRemoved: number;
 }> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -502,7 +504,14 @@ export async function importFromJsonFile(file: File): Promise<{
           importedSubscribers = Array.isArray(parsed.subscribers) ? parsed.subscribers : [];
         }
 
-        const cleanGames = importedGames.filter(g => g && g.title && !isSampleGame(g));
+        const validRawGames = importedGames.filter(g => g && g.title && !isSampleGame(g));
+        const { deduped: cleanGames, duplicateCount: duplicatesRemoved } = dedupeGameList(
+          validRawGames.map((g, idx) => {
+            if (g.id && typeof g.id === 'string' && g.id.trim()) return g;
+            const cleanCode = (g.shortCode && String(g.shortCode).trim()) || `${Date.now().toString(36)}-${idx}`;
+            return { ...g, id: `game-${cleanCode}`, shortCode: g.shortCode || cleanCode };
+          })
+        );
         if (cleanGames.length === 0 && importedScores.length === 0 && importedSubscribers.length === 0) {
           throw new Error("Aucun jeu, score ou abonné valide trouvé dans ce fichier JSON.");
         }
@@ -533,8 +542,8 @@ export async function importFromJsonFile(file: File): Promise<{
 
         // Also push to Firestore in background
         Promise.allSettled([
-          ...cleanGames.map(g => setDoc(doc(db, 'games', g.id), g)),
-          ...importedScores.map(s => setDoc(doc(db, 'plays', s.id), s, { merge: true })),
+          ...cleanGames.filter(g => g && g.id).map(g => setDoc(doc(db, 'games', g.id), g)),
+          ...importedScores.filter(s => s && s.id).map(s => setDoc(doc(db, 'plays', s.id), s, { merge: true })),
           ...importedSubscribers.filter(s => s && s.email).map(s => setDoc(doc(db, 'subscribers', s.email.trim().toLowerCase()), s, { merge: true }))
         ]).catch(() => {});
 
@@ -545,7 +554,8 @@ export async function importFromJsonFile(file: File): Promise<{
           subscribers: importedSubscribers,
           gamesCount: cleanGames.length,
           scoresCount: importedScores.length,
-          subscribersCount: importedSubscribers.length
+          subscribersCount: importedSubscribers.length,
+          duplicatesRemoved
         });
       } catch (err: any) {
         reject(err);

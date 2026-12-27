@@ -93,7 +93,7 @@ export const AdventureCatalogCard: React.FC<AdventureCatalogCardProps> = ({
 
   const coverBlock = (
     <div
-      className={`relative overflow-hidden rounded-xl border border-[#21463A]/15 bg-gradient-to-br ${coverGradientClass} ${
+      className={`relative overflow-hidden rounded-xl border border-[#C6D8E3] bg-gradient-to-br ${coverGradientClass} ${
         layout === 'horizontal' ? 'h-44 sm:h-full sm:min-h-[190px]' : 'h-36'
       }`}
     >
@@ -219,7 +219,7 @@ export const AdventureCatalogCard: React.FC<AdventureCatalogCardProps> = ({
   return (
     <article
       onClick={() => onOpenAdventure(adventure)}
-      className="group bg-white hover:bg-[#FDFBF7] border-2 border-[#21463A]/35 hover:border-[#21463A] rounded-[22px] overflow-hidden shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col justify-between"
+      className="group bg-white hover:bg-[#FDFBF7] border border-[#A8C1D0] hover:border-[#4E82A6] rounded-[20px] overflow-hidden shadow-[0_3px_12px_rgba(33,67,92,0.08)] hover:shadow-[0_6px_18px_rgba(33,67,92,0.12)] transition-all cursor-pointer flex flex-col justify-between h-full"
     >
       {/* Clear top header bar unmistakably identifying this item as an Adventure */}
       <div className={`${tokens.primaryBgClass} text-[#FAF6EE] px-4 py-1.5 flex items-center justify-between gap-2 text-[11px] font-bold`}>
@@ -245,14 +245,14 @@ export const AdventureCatalogCard: React.FC<AdventureCatalogCardProps> = ({
       )}
 
       {/* Matching footer action bar */}
-      <div className={`bg-gradient-to-r ${footerGradientClass} px-4 py-2.5 border-t border-[#C99A3B]/35 flex items-center justify-between gap-2`}>
+      <div className="mt-auto bg-gradient-to-r from-[#EBF4FA] via-[#F4FAFD] to-[#FFFFFF] px-4 py-2.5 border-t border-[#C4D7E3] flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={(e) => {
             e.stopPropagation();
             onOpenAdventure(adventure);
           }}
-          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#21463A] hover:bg-[#B82E3D] text-white border border-[#C99A3B]/40 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 shadow-2xs"
+          className="inline-flex items-center justify-center gap-1.5 px-4 min-h-[40px] bg-[#21463A] hover:bg-[#B82E3D] text-white border border-[#C99A3B]/40 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 shadow-2xs"
         >
           <Play className="w-3.5 h-3.5 fill-current" />
           <span>{ctaLabel}</span>

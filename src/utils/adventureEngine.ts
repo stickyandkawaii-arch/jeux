@@ -1288,7 +1288,7 @@ const KNOWN_GAME_TYPES = new Set<string>([
   'maze', 'odd_one_out', 'acrostic', 'phrase', 'strands', 'spot_difference',
   'hidden_objects', 'digital_lock', 'treasure_hunt', 'maze_quiz', 'fortune_wheel',
   'logical_sequence', 'true_false', 'who_am_i', 'battleship', 'magic_square',
-  'hitori', 'futoshiki', 'hashi', 'slitherlink', 'shadow_match', 'text_ajoure',
+  'hitori', 'futoshiki', 'hashi', 'slitherlink', 'shadow_match', 'text_ajoure', 'fenetres',
 ]);
 
 /**

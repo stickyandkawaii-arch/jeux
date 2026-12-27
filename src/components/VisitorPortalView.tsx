@@ -30,6 +30,15 @@ import { LoginScreen } from './SubscriberViews';
 import { OfficialShopHeader } from './OfficialShopHeader';
 import { Footer } from './Footer';
 import { ScrollToTopButton } from './ScrollToTopButton';
+import { MailClubPromoCard } from './common/MailClubPromoCard';
+import { StaticGameViewer } from './StaticGameViewer';
+import { CarteAtelier } from './CarteAtelier';
+import {
+  STATIC_GAME_ITEMS,
+  getStaticGameVisualKey,
+  isStaticLocalGame,
+  matchesStaticGameSearch,
+} from '../data/staticGamesRegistry';
 import { navigateToPath } from '../utils/appRouter';
 import {
   CHRISTMAS_PAGE_BG,
@@ -163,6 +172,7 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('Toutes');
+  const [activeStaticGame, setActiveStaticGame] = useState<GameItem | null>(null);
   const [accessFilter, setAccessFilter] = useState<'all' | 'free' | 'club'>('all');
 
   const codeSectionRef = useRef<HTMLDivElement>(null);
@@ -189,11 +199,14 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
 
   const isPublicAdventure = (a: AdventureItem) => !a.accessType || a.accessType === 'public';
 
-  // Published games visible in main catalog (excluding adventure games), sorted newest first
+  // Published games visible in main catalog (excluding adventure games), plus local static games
   const publishedGames = useMemo(() => {
-    return (games || [])
-      .filter((g) => g && !g.isDraft && isGameVisibleInCatalog(g, adventureGameIds))
-      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    const dynamic = (games || []).filter(
+      (g) => g && !g.isDraft && isGameVisibleInCatalog(g, adventureGameIds)
+    );
+    return [...dynamic, ...STATIC_GAME_ITEMS].sort(
+      (a, b) => (b.createdAt || 0) - (a.createdAt || 0)
+    );
   }, [games, adventureGameIds]);
 
   const publicGames = useMemo(() => publishedGames.filter(isPublicGame), [publishedGames]);
@@ -212,11 +225,13 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
   }, [publishedGames, publishedAdventures]);
 
   const spotlightGame = useMemo(() => {
-    const featuredPublic = publicGames.find(isFeaturedGame);
+    const dynamicPublic = publicGames.filter((g) => !isStaticLocalGame(g));
+    const featuredPublic = dynamicPublic.find(isFeaturedGame);
     if (featuredPublic) return featuredPublic;
-    if (publicGames[0]) return publicGames[0];
-    const featuredAny = publishedGames.find(isFeaturedGame);
-    return featuredAny || publishedGames[0] || null;
+    if (dynamicPublic[0]) return dynamicPublic[0];
+    const dynamicAll = publishedGames.filter((g) => !isStaticLocalGame(g));
+    const featuredAny = dynamicAll.find(isFeaturedGame);
+    return featuredAny || dynamicAll[0] || publicGames[0] || publishedGames[0] || null;
   }, [publicGames, publishedGames]);
 
   const spotlightIsPublic = spotlightGame ? isPublicGame(spotlightGame) : false;
@@ -256,10 +271,14 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
       }
 
       if (q) {
-        const matchesTitle = game.title.toLowerCase().includes(q);
-        const matchesDesc = (game.description || '').toLowerCase().includes(q);
-        const matchesCode = (game.shortCode || '').toLowerCase().includes(q);
-        if (!matchesTitle && !matchesDesc && !matchesCode) return false;
+        if (isStaticLocalGame(game)) {
+          if (!matchesStaticGameSearch(game, q)) return false;
+        } else {
+          const matchesTitle = game.title.toLowerCase().includes(q);
+          const matchesDesc = (game.description || '').toLowerCase().includes(q);
+          const matchesCode = (game.shortCode || '').toLowerCase().includes(q);
+          if (!matchesTitle && !matchesDesc && !matchesCode) return false;
+        }
       }
 
       return true;
@@ -300,6 +319,10 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
   };
 
   const handleLaunchGame = (game: GameItem) => {
+    if (isStaticLocalGame(game)) {
+      setActiveStaticGame(game);
+      return;
+    }
     if (isPublicGame(game)) {
       if (onPlayGame) {
         onPlayGame(game);
@@ -435,6 +458,12 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
 
       {/* 2. CONTENU PRINCIPAL */}
       <main className="max-w-7xl w-full mx-auto px-4 sm:px-8 my-6 sm:my-10 space-y-10 flex-1">
+        <MailClubPromoCard
+          context="games"
+          isSubscriber={false}
+          onOpenMailClub={onOpenMailClub}
+        />
+
         {/* HERO ÉDITORIAL & JEU À LA UNE — CHALET DE NOËL */}
         <section className={`relative grid grid-cols-1 lg:grid-cols-12 items-stretch bg-[#FAF6EE] rounded-[28px] overflow-hidden shadow-[0_14px_34px_rgba(33,70,58,0.10)] ${isDirectEditing ? 'border-2 border-[#C83E4D]' : 'border-2 border-[#C99A3B]/50'}`}>
           {/* Christmas Chalet Striped Awning (transparent scallops over card backgrounds) */}
@@ -856,17 +885,31 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
                 isLocked={!isPublicAdventure(filteredAdventures[0])}
                 onOpenAdventure={onOpenAdventure}
               />
+            ) : isStaticLocalGame(filteredGames[0]) && getStaticGameVisualKey(filteredGames[0]) ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                <CarteAtelier
+                  key={filteredGames[0].id}
+                  visuel={getStaticGameVisualKey(filteredGames[0])!}
+                  onPlay={() => setActiveStaticGame(filteredGames[0])}
+                />
+              </div>
             ) : (
               <GameCard
                 key={filteredGames[0].id}
                 game={filteredGames[0]}
                 layout="horizontal"
-                isLocked={!isPublicGame(filteredGames[0])}
-                onPlay={() => handleLaunchGame(filteredGames[0])}
+                isLocked={!isStaticLocalGame(filteredGames[0]) && !isPublicGame(filteredGames[0])}
+                onPlay={() => {
+                  if (isStaticLocalGame(filteredGames[0])) {
+                    setActiveStaticGame(filteredGames[0]);
+                  } else {
+                    handleLaunchGame(filteredGames[0]);
+                  }
+                }}
                 onLockedClick={() => handleLaunchGame(filteredGames[0])}
                 onOpenMailClub={onOpenMailClub}
                 patreonUrl="https://www.patreon.com/c/Stickyandkawaii62"
-                scores={scores}
+                scores={isStaticLocalGame(filteredGames[0]) ? [] : scores}
               />
             )
           ) : (
@@ -874,9 +917,7 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
               className={`grid gap-5 ${
                 totalFilteredCatalogItems === 2
                   ? 'grid-cols-1 md:grid-cols-2'
-                  : totalFilteredCatalogItems === 3
-                  ? 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
-                  : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
+                  : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
               }`}
             >
               {onOpenAdventure &&
@@ -890,17 +931,34 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
                   />
                 ))}
               {filteredGames.map((game) => {
-                const isPublic = isPublicGame(game);
+                const isStatic = isStaticLocalGame(game);
+                const visualKey = isStatic ? getStaticGameVisualKey(game) : null;
+                if (isStatic && visualKey) {
+                  return (
+                    <CarteAtelier
+                      key={game.id}
+                      visuel={visualKey}
+                      onPlay={() => setActiveStaticGame(game)}
+                    />
+                  );
+                }
+                const isPublic = isStatic || isPublicGame(game);
                 return (
                   <GameCard
                     key={game.id}
                     game={game}
                     isLocked={!isPublic}
-                    onPlay={() => handleLaunchGame(game)}
+                    onPlay={() => {
+                      if (isStatic) {
+                        setActiveStaticGame(game);
+                      } else {
+                        handleLaunchGame(game);
+                      }
+                    }}
                     onLockedClick={() => handleLaunchGame(game)}
                     onOpenMailClub={onOpenMailClub}
                     patreonUrl="https://www.patreon.com/c/Stickyandkawaii62"
-                    scores={scores}
+                    scores={isStatic ? [] : scores}
                   />
                 );
               })}
@@ -1082,6 +1140,13 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
           </div>
         </section>
       </main>
+
+      {activeStaticGame && (
+        <StaticGameViewer
+          game={activeStaticGame}
+          onClose={() => setActiveStaticGame(null)}
+        />
+      )}
 
       {/* 3. PIED DE PAGE */}
       <Footer onAdminClick={() => handleOpenAuth('login')} />

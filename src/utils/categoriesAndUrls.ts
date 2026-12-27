@@ -59,6 +59,8 @@ export function getGameCategory(game: GameItem): GameCategory {
     hashi: 'Logique',
     slitherlink: 'Logique',
     shadow_match: 'Logique',
+    fenetres: 'Logique',
+    static_local: 'Logique',
 
     quiz: 'Quiz',
     categorization: 'Quiz',
@@ -161,6 +163,10 @@ export function getGameTypeLabel(type?: string | null): string {
       return 'Jeu des ombres';
     case 'logigramme':
       return 'Logigramme';
+    case 'fenetres':
+      return 'Les fenêtres de Valbrume';
+    case 'static_local':
+      return 'Jeu local';
     default:
       return type || 'Jeu interactif';
   }

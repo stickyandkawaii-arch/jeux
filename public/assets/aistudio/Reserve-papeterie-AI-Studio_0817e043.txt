@@ -1,0 +1,176 @@
+Modifie uniquement l’intérieur du jeu « La réserve de la papeterie ». Conserve sa carte illustrée, son cadre, son identifiant et son chemin actuels. Ne modifie aucune autre carte ni aucun autre jeu. Le fichier HTML complet ci-dessous remplace public/ateliers/reserve.html ou son équivalent dans le projet. Si le moteur a évolué, conserve la logique, la génération, les sauvegardes et les commandes actuelles et transpose uniquement le nouveau rendu SVG et la mise en page. Garde le mode local sans Firebase et les quatre difficultés. Vérifie que le plateau et les commandes sont visibles sans défilement horizontal sur téléphone. Préserve le retour au salon. N’ajoute pas les délimiteurs au fichier.
+
+<<< DEBUT reserve.html >>>
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>La réserve de la papeterie</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#233c42;background:#f5efe2;font:15px/1.45 system-ui,sans-serif}main{max-width:970px;margin:auto;padding:16px}nav,section,footer,header{display:flex;align-items:center;gap:7px;flex-wrap:wrap}nav{margin:0 0 16px}header{justify-content:space-between}small{font-size:11px;letter-spacing:2px;color:#913e37;font-weight:800}h1{font:normal clamp(27px,4.3vw,40px) Georgia,serif;margin:5px 0 12px}button{font:600 14px system-ui;color:inherit;cursor:pointer;background:#fffcf4;border:1px solid #d5c7ac;padding:10px 13px;border-radius:10px}button[aria-pressed=true],#run,#more{background:#245650;color:white;border-color:#245650}button:disabled{opacity:.5;cursor:default}button:hover{border-color:#9c4a39}button:focus-visible,[data-i]:focus-visible{outline:3px solid #ea9752}#text{margin:12px 0;font-size:14px}#board{padding:10px;overflow:auto;background:radial-gradient(ellipse at top,#344e58,#122c37);border-radius:16px;box-shadow:0 4px 10px #233c4218}svg{display:block;width:100%;margin:auto;user-select:none}svg.dial,svg.stock{max-width:min(53vh,460px)}[data-i]{cursor:pointer;touch-action:manipulation}[data-i]:hover{filter:brightness(1.15)}#bar{display:flex;justify-content:space-between;align-items:center;margin:10px 0;gap:8px;flex-wrap:wrap}#pad{display:flex;justify-content:center;gap:5px}#pad button{font-size:22px;padding:5px 14px}#msg{font-weight:bold;min-height:23px;margin:9px 0;color:#803d33}#msg.ok{color:#21604a}#stats{font-weight:600;font-size:14px}#local{font-size:12px;color:#556662;margin-top:12px}#fresh{margin-left:auto}#level button{flex:1}#mobile{display:none}nav button{flex:auto}#games button[aria-pressed=true]{background:#70394b}footer{margin-top:8px}[hidden]{display:none!important}
+@media(max-width:640px){main{padding:10px}button{padding:10px 7px;font-size:12px}#level{gap:3px}#mobile{display:block;font-size:12px}nav button{font-size:13px}#fresh{margin-left:0}#board{padding:5px}#pad{width:100%}#pad button{flex:1}#text{font-size:13px}}
+body{background:#fbf8f3;color:#4c364b}main{max-width:885px}h1{font-size:clamp(24px,4vw,36px)}small{color:#985470}#board{padding:5px;background:#63475c;border-radius:14px;box-shadow:0 6px 0 #493248,0 11px 22px #63354226;align-self:start}svg.stock{max-width:100%;border-radius:10px}#game{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(255px,1fr);gap:22px;margin-top:18px}aside{background:white;border-radius:16px;border:1px solid #dfcfda;padding:17px;align-self:start}#text{font-size:15px;line-height:1.55}button{border-color:#dac9d6;background:#fff;color:#543c54;border-radius:12px}button[aria-pressed=true],#more{background:#73486c;border-color:#73486c}#bar{display:block}#steps{display:block;background:#f3ebf2;padding:11px;text-align:center;border-radius:8px}#pad{margin:14px auto;display:grid;grid-template-columns:repeat(3,48px);gap:5px}#pad button{background:#366c6a;color:white;border:0;height:44px;box-shadow:0 3px #264946}#pad button:first-child{grid-column:2}#pad button:last-child{grid-column:1;grid-row:2}#pad button:nth-child(2){grid-column:3;grid-row:2}#pad button:nth-child(3){grid-column:2;grid-row:2}footer{display:grid;grid-template-columns:1fr 1fr}#fresh,#more{grid-column:1/-1;width:100%}#msg:empty{display:none}#msg.ok{background:#dcefe5;padding:12px;border-radius:10px}#local{text-align:center}#level button{padding-inline:3px}aside p{font-size:13px;color:#786377}button:active{transform:translateY(2px)}@media(max-width:680px){#game{display:flex;flex-direction:column;gap:15px}aside,#board{width:100%}aside{padding:10px}#pad{display:flex;margin:8px auto}#pad button{max-width:60px}#pad button:last-child{order:-2}#pad button:nth-child(2){order:3}#text{margin:4px 0;font-size:14px}aside p{margin:6px 0}#bar{margin:5px 0}}
+</style>
+<main><nav id="games" aria-label="Jeu"></nav><header><small>VALBRUME · SALON DE JEUX</small><span id="stats"></span></header><h1 id="title"></h1><section id="level" aria-label="Difficulté"></section>
+<div id="game"><div id="board"></div><aside><small>Mission de rangement</small><div id="text"></div><p>Touche une case voisine ou utilise les flèches. Le cadre rose sous la papetière indique une cible. Un colis bien placé devient vert.</p><div id="mobile" hidden>Fais défiler les voies horizontalement pour voir les quais.</div><div id="bar"><strong id="steps"></strong><button id="run">Faire partir les trains</button><div id="pad" hidden></div></div>
+<div id="msg" role="status"></div><footer><button id="undo">Annuler</button><button id="reset">Recommencer</button><button id="hint">Un indice</button><button id="fresh">Nouvelle partie</button><button id="more" hidden>Partie suivante →</button></footer></aside></div>
+<div id="local">Progression enregistrée sur ce navigateur · Chaque difficulté a sa propre partie.</div></main>
+<script>
+let seed=1,lv=0
+function rand(n){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return Math.floor(seed*n/4294967296)}
+function startSeed(g,l,k){lv=l;seed=(Math.imul(k,2654435761)+l*73157+g*33529+167)>>>0}
+
+function reserve(){
+const n=7+lv,D=[-n,1,n,-1]
+function move(a,i,b){
+ let v=a[0]+D[i]
+ if(b.walls.includes(v))return null
+ let j=a.indexOf(v)
+ if(j>0){let w=v+D[i];if(b.walls.includes(w)||a.includes(w))return null;a[j]=w}
+ a[0]=v;return a
+}
+function win(a,b){return a.slice(1).every(v=>b.targets.includes(v))}
+function gen(){
+ for(let attempt=0;;attempt++){if(attempt===80)startSeed(2,lv,1)
+ let walls=[],free=[]
+ for(let i=0;i<n*n;i++)(i<n||i>=n*n-n||i%n===0||i%n===n-1?walls:free).push(i)
+ let draw=()=>free.splice(rand(free.length),1)[0]
+ for(let j=0;j<lv*2+2;j++)walls.push(draw())
+ let targets=Array.from({length:lv+2},draw),a=[draw(),...targets],sol=[],seen=new Set(),best=null
+ for(let k=0;k<50;k++){
+ let paths=new Map([[a[0],[]]])
+ for(let [v,path] of paths)D.forEach((d,i)=>{let w=v+d;if(!walls.includes(w)&&!a.includes(w)&&!paths.has(w))paths.set(w,path.concat(i))})
+ let opts=[]
+ for(let j=1;j<a.length;j++)D.forEach((d,i)=>{
+ let near=a[j]+d,far=near+d
+ if(!paths.has(near)||!paths.has(far))return
+ let next=a.slice();next[j]=near;next[0]=far
+ let key=next.slice(1).sort((a,b)=>a-b).join(',')
+ if(!seen.has(key))opts.push({next,key,path:paths.get(near).concat(i)})
+ })
+ if(!opts.length)break
+ let {next,key,path}=opts[rand(opts.length)];seen.add(key);a=next;sol=path.reverse().map(i=>(i+2)%4).concat(sol)
+ let dist=a.slice(1).reduce((s,v)=>s+Math.min(...targets.map(t=>Math.abs(t%n-v%n)+Math.abs(Math.floor(t/n)-Math.floor(v/n)))),0)
+ if(k>=3+lv*3&&dist>=3+2*lv&&a.slice(1).every(v=>!targets.includes(v))){best={a,sol,targets,walls};break}
+ }
+ if(best)return best
+ }
+}
+function show(a,b){
+const R=(x,y,w,h,c,r=0)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${c}"/>`,C=(x,y,r,c)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`,P=(d,f='none',s='none',w=1)=>`<path d="${d}" fill="${f}" stroke="${s}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`,G=(x,y,t)=>`<g transform="translate(${x} ${y})">${t}</g>`,L='#583f50',W='#ffefd6',rose='#cb6b78',sage='#65a399',lav='#a69acc'
+let h='',q=n*64,palette=[rose,'#f1b56c',lav,'#89bcae','#ddd0ed','#6292a1']
+function shelf(i,x,y){
+ let t=R(0,0,64,64,'#73536a')+R(2,2,60,56,'#ac7f76',4)+R(5,9,54,43,'#604252',3)+R(2,3,60,5,'#deb498',2)+R(2,52,60,5,'#d7a58a',2)
+ let k=(x*3+y*7+x*y)%5
+ if(k===1||k===4){
+ for(let j=0;j<2;j++)t+=G(9,13+j*19,R(0,0,46,18,j?'#8a788b':'#9f827b',2)+R(1,1,44,15,j?'#baabc1':'#d6a88f',2)+R(14,4,18,8,'#9b795a',2)+R(16,5,14,6,W,1)+R(20,7,6,2,'#947368',1))
+ }else if(k===2){
+ t+=R(11,44,41,7,lav,2)+R(14,38,34,6,W,1)+R(19,31,24,7,rose,2)+P('M32 29Q14 31 12 14Q27 14 32 29M32 28Q33 10 51 12Q49 27 32 28','#91bca1')+P('M32 29Q21 12 33 6Q43 15 32 29','#519288')+P('M23 23H42L39 35H26Z','#df9775')+R(21,22,23,4,'#ffcb94',2)
+ }else{
+ for(let j=0;j<6;j++){let v=23+(13*j+i*7)%17;t+=G(7+j*8,52-v,R(0,0,7,v,palette[(i+j)%6],1.5)+R(1,4,5,2,W)+R(1,v-6,5,1.5,W))}
+ }
+ return t
+}
+const parcel=done=>R(6,9,52,51,L,6)+R(8,10,48,47,done?'#448577':'#bd7146',5)+R(7,5,50,45,L,5)+R(9,7,46,41,done?sage:'#edb16e',4)+R(11,9,42,3,done?'#a7ded1':'#ffce94',1)+P('M9 29H55M32 8V56','none',W,3)+P('M32 28C14 26 24 11 32 28C40 11 50 26 32 28L24 36M32 28L40 36','none',W,2.4)+(done?C(45,42,13,'#28615a')+P('M39 42L44 47 52 37','none','white',3):P('M13 14H25V22H13Z',W)+P('M14 15L19 19L24 15','none',rose,1.3))
+let clerk=P('M10 55Q10 35 32 36Q54 35 54 55L47 59H17Z','#ffedcf',L,2.4)+R(19,41,26,18,'#397b74',4)+R(21,48,22,10,'#55978c',2)+R(27,50,10,5,W,1)+C(16,54,4,'#ffccaa')+C(48,54,4,'#ffccaa')+C(38,11,11,L)+C(38,10,8,'#945645')+P('M24 13L52 4','none',L,5)+P('M24 13L52 4','none','#ffcb62',2.8)+P('M49 5L52 4','none',rose,3)+C(32,28,21,L)+C(32,29,18,'#ffd7af')+P('M13 29Q11 9 32 9Q54 9 51 31Q39 25 36 18Q29 28 13 29','#845048',L,1.5)+P('M18 22Q20 15 28 14','none','#bc7e60',2)+C(24,33,1.9,L)+C(40,33,1.9,L)+P('M29 38Q32 41 35 38','none',L,1.5)+R(17,36,7,3,'#ec9a82',1.5)+R(40,36,7,3,'#ec9a82',1.5)
+for(let i=0;i<n*n;i++){
+ let x=i%n,y=Math.floor(i/n),wall=b.walls.includes(i),box=a.slice(1).includes(i),target=b.targets.includes(i),j=D.indexOf(i-a[0])
+ let v=R(0,0,64,64,(x+y)%2?'#f8dfbe':'#f5d6b3')+P('M0 0H64V64M0 32H64','none','#d6ae90',1.3)+P('M8 7H29M35 54H51','none','#eec9a6',2)
+ if(wall)v=shelf(i,x,y)
+ if(target)v+=`<rect x="7" y="7" width="50" height="50" fill="#ffefdb" rx="8" stroke="#ab495b" stroke-width="2.5" stroke-dasharray="5 3"/>`+P('M32 14L50 32L32 50L14 32Z','#bc5367')+P('M32 21Q32 32 43 32Q32 32 32 43Q32 32 21 32Q32 32 32 21',W)
+ if(box||i===a[0])v+='<ellipse cx="32" cy="56" rx="27" ry="6" fill="#773c42" opacity=".19"/>'+(box?parcel(target):clerk)
+ if(target&&i===a[0])v+='<rect x="2" y="2" width="60" height="60" rx="8" fill="none" stroke="#bc395d" stroke-width="4"/>'
+ h+=`<g transform="translate(${64*x} ${64*y})" ${j>=0&&!wall?'role="button" tabindex="0" aria-label="'+['Haut','Droite','Bas','Gauche'][j]+'" data-i="'+j+'"':''}>${v}</g>`
+}
+return `<svg xmlns="http://www.w3.org/2000/svg" class="stock" viewBox="0 0 ${q} ${q}">${h}</svg>`
+}
+return {gen,move,show,win,help:'Pousse chaque colis sur un losange rose. Un seul colis à la fois, sans tirer.',tip:i=>'Avance vers '+['le haut','la droite','le bas','la gauche'][i]+'.',unit:'pas',goal:'Tout est prêt pour les expéditions !'}
+}
+
+const engines=[null,null,reserve],titles=['Le mécanisme du beffroi','Le chef de gare','La réserve de la papeterie'],tabs=['Beffroi','Gare','Papeterie'],levels=['Facile','Intermédiaire','Difficile','Expert'],$=id=>document.getElementById(id)
+let index=2,game,b,a,s,cache={},timer=null,frame=0,lastKey
+const key=()=> 'valbrume.ateliers.v1.'+index+'.'+lv
+function save(){
+ cache[key()]=s
+ try{localStorage.setItem(key(),JSON.stringify(s));localStorage.setItem('valbrume.niveau.'+index,String(lv))}catch{$('local').textContent='Stockage bloqué. La progression reste disponible tant que cet onglet est ouvert.'}
+}
+function restore(){
+ try{return JSON.parse(localStorage.getItem(key()))||cache[key()]}catch{return cache[key()]}
+}
+function msg(t){$('msg').textContent=t}
+function replay(){a=b.a.slice();for(const i of s.moves)a=game.move(a,i,b)}
+function load(i,l,next=false){
+ clearInterval(timer);timer=null;frame=0;index=i
+ if(l==null){try{l=Number(localStorage.getItem('valbrume.niveau.'+index))}catch{l=0}}
+ lv=[0,1,2,3].includes(l)?l:0
+ let old=restore()
+ s=!old||next?{num:(old?.num||0)+1,moves:[],won:false}:old
+ startSeed(index,lv,s.num);game=engines[index]();b=game.gen();replay()
+ $('games').hidden=engines.filter(Boolean).length===1
+ $('games').innerHTML=tabs.map((x,j)=>engines[j]?'<button aria-pressed="'+(j===i)+'" onclick="load('+j+')">'+x+'</button>':'').join('')
+ $('level').innerHTML=levels.map((x,j)=>'<button aria-pressed="'+(j===lv)+'" onclick="load(index,'+j+')">'+x+'</button>').join('')
+ $('title').textContent=titles[i];$('text').textContent=game.help
+ $('run').hidden=i!==1;$('pad').hidden=i!==2;$('mobile').hidden=i!==1
+ $('board').scrollLeft=0;msg('');draw();save()
+}
+function draw(){
+ $('board').innerHTML=game.show(a,b,frame)
+ $('stats').textContent='Partie nº '+s.num
+ $('steps').textContent=a.slice(1).filter(x=>b.targets.includes(x)).length+' / '+b.targets.length+' colis rangés   ·   '+s.moves.length+' pas';$('pad').hidden=s.won
+ $('undo').disabled=!s.moves.length||s.won||!!timer
+ $('hint').hidden=lv===3||s.won;$('more').hidden=!s.won;$('fresh').hidden=s.won
+ $('hint').disabled=$('run').disabled=s.won||!!timer
+ $('msg').className=s.won?'ok':''
+ if(s.won)msg(game.goal)
+ if(timer){let board=$('board'),rail=board.querySelector('svg');board.scrollLeft=rail.clientWidth*frame/b.cols.length-board.clientWidth/2}
+}
+function victory(){
+ if(s.won)return
+ s.won=true;save();draw()
+}
+function move(i){
+ if(s.won||timer)return
+ let v=game.move(a.slice(),i,b)
+ if(!v){msg('Passage bloqué. Essaie un autre côté.');return}
+ frame=0;a=v;s.moves.push(i);msg('')
+ if(index!==1&&game.win(a,b))victory();else persistAndDraw()
+}
+function persistAndDraw(){save();draw()}
+function pick(e){
+ let g=e.target.closest('[data-i]');if(!g)return
+ let i=Number(g.dataset.i);move(i)
+ if(e.type==='keydown')$('board').querySelector('[data-i="'+i+'"]')?.focus()
+}
+$('board').onclick=pick
+$('board').onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();pick(e)}}
+$('pad').innerHTML=['↑','→','↓','←'].map((x,i)=>'<button aria-label="'+['Haut','Droite','Bas','Gauche'][i]+'" onclick="move('+i+')">'+x+'</button>').join('')
+document.onkeydown=e=>{let i=['ArrowUp','ArrowRight','ArrowDown','ArrowLeft'].indexOf(e.key);if(index===2&&i>=0){e.preventDefault();move(i)}}
+$('undo').onclick=()=>{s.moves.pop();frame=0;replay();msg('');persistAndDraw()}
+$('reset').onclick=()=>{clearInterval(timer);timer=null;s.moves=[];s.won=false;save();load(index,lv)}
+$('fresh').onclick=()=>{if(!s.moves.length||confirm('Remplacer cette partie par une nouvelle grille ?'))load(index,lv,true)}
+$('more').onclick=()=>load(index,lv,true)
+$('hint').onclick=()=>{
+ if(!index){let p=game.solve(a);msg(game.tip(p[0]));return}
+ if(index===1){let i=a.findIndex((v,j)=>v!==b.sol.includes(j));msg(game.win(a,b)?'Lance les trains !':game.tip(i));return}
+ let t=b.a.slice()
+ for(let j=0;j<b.sol.length;j++){
+ if(t.join()===a.join()){msg(game.tip(b.sol[j]));return}
+ game.move(t,b.sol[j],b)
+ }
+ msg('Tu as quitté le parcours guidé. Annule des pas pour le retrouver ou poursuis ta propre solution.')
+}
+$('run').onclick=()=>{
+ if(timer||s.won)return
+ let r=game.route(a,b);frame=0;msg('Départ !')
+ timer=setInterval(()=>{
+ frame++
+ if(frame===r.length-1){
+ clearInterval(timer);timer=null
+ if(!r[frame]){let c=b.cols[frame-1].find(([i,id])=>id>=0&&a[id]&&r[frame-1][i]&&r[frame-1][i+1]);msg('Collision à l’aiguillage nº '+(c[1]+1)+'. Modifie le trajet puis relance.')}
+ else if(game.win(a,b)){victory();return}
+ else msg('Les trains sont arrivés, mais pas tous au bon quai. Ajuste le parcours.')
+ }
+ draw()
+ },520);draw()
+}
+load(index)
+</script></html>
+
+
+<<< FIN reserve.html >>>

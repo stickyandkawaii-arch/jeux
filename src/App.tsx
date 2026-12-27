@@ -72,6 +72,7 @@ import { GIFT_CARD_PRODUCT_ID, withGiftCardProduct } from './data/giftCardProduc
 import type { ShopBVTab } from './components/shop/ShopAdminBV';
 import { lazyWithRetry } from './utils/lazyWithRetry';
 
+import { MailClubPromoCard } from './components/common/MailClubPromoCard';
 // Shared route/component chunk loaders so we can both lazy-load and silently prefetch them in background
 const loadHomePage = () => import('./components/home/HomePage');
 const loadHeader = () => import('./components/Header');
@@ -218,7 +219,16 @@ import {
 } from './utils/fastBootstrapAndPreload';
 import { BVCloudBackupSnapshotData } from './utils/bvCloudBackupService';
 import { performCloudSync, restoreFromCloud, getCurrentScheduledSlot, getLastSyncTime, LAST_SYNC_SLOT_KEY, isSampleGame, isGameDeleted, addDeletedGameId, unmarkDeletedGameId, exportToJsonBackup, importFromJsonFile } from './services/cloudSync';
+import { isSameGameIdentity, mergeImportedGamesNoDuplicates } from './utils/gameImportDedupe';
 import { Footer } from './components/Footer';
+import { StaticGameViewer } from './components/StaticGameViewer';
+import { CarteAtelier } from './components/CarteAtelier';
+import {
+  STATIC_GAME_ITEMS,
+  getStaticGameVisualKey,
+  isStaticLocalGame,
+  matchesStaticGameSearch,
+} from './data/staticGamesRegistry';
 import { ScrollToTopButton } from './components/ScrollToTopButton';
 import {
   CHRISTMAS_PAGE_BG,
@@ -735,6 +745,7 @@ export default function App() {
 
   const [selectedMemberStats, setSelectedMemberStats] = useState<string | null>(null);
   const [selectedGameForStats, setSelectedGameForStats] = useState<GameItem | null>(null);
+  const [activeStaticGame, setActiveStaticGame] = useState<GameItem | null>(null);
   const [editingGame, setEditingGame] = useState<GameItem | null>(null);
   const [isAdminDirectEditingGames, setIsAdminDirectEditingGames] = useState(false);
   const [isSavingGamesCopy, setIsSavingGamesCopy] = useState(false);
@@ -3766,9 +3777,15 @@ export default function App() {
     try {
       const text = await file.text();
       const parsed = JSON.parse(text);
-      const importedGames = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.games) ? parsed.games : null);
+      const importedGames = Array.isArray(parsed)
+        ? parsed
+        : Array.isArray(parsed?.games)
+          ? parsed.games
+          : parsed && typeof parsed === 'object' && (parsed.title || parsed.gameType || parsed.data)
+            ? [parsed]
+            : null;
       if (!importedGames || !Array.isArray(importedGames)) {
-        alert("Format JSON invalide : le fichier doit contenir un tableau de jeux ou une propriété 'games'.");
+        alert("Format JSON invalide : le fichier doit contenir un tableau de jeux, un jeu unique ou une propriété 'games'.");
         return;
       }
       const mazeWarnings: string[] = [];
@@ -3791,24 +3808,62 @@ export default function App() {
         }
         return g;
       });
-      const merged = [...normalizedImported, ...games.filter(g => !normalizedImported.some((ig: any) => ig.id === g.id))];
-      setGames(merged);
-      localStorage.setItem('gamecraft_games', JSON.stringify(merged));
-      if (isFirebaseAuthed) {
-        for (const g of normalizedImported) {
-          if (g && g.id) {
-            await setDoc(doc(db, 'games', g.id), g, { merge: true }).catch(() => {});
+
+      const mergeResult = mergeImportedGamesNoDuplicates(gamesRef.current, normalizedImported);
+      const changedGames = [...mergeResult.added, ...mergeResult.updated];
+
+      if (changedGames.length > 0) {
+        changedGames.forEach((g) => unmarkDeletedGameId(g.id, g.shortCode));
+        setGames(mergeResult.merged);
+        try {
+          localStorage.setItem('gamecraft_games', JSON.stringify(mergeResult.merged));
+        } catch (e) {}
+
+        if (isFirebaseAuthed) {
+          for (const g of changedGames) {
+            if (g && g.id) {
+              await setDoc(doc(db, 'games', g.id), g, { merge: true }).catch(() => {});
+            }
           }
         }
+        await Promise.allSettled(
+          changedGames.map((g) =>
+            fetch('/api/games', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(g),
+            }).catch(() => {})
+          )
+        );
       }
+
+      const parts: string[] = [];
+      if (mergeResult.added.length > 0) {
+        parts.push(`${mergeResult.added.length} nouveau(x) jeu(x) ajouté(s)`);
+      }
+      if (mergeResult.updated.length > 0) {
+        parts.push(`${mergeResult.updated.length} jeu(x) mis à jour`);
+      }
+      if (mergeResult.totalDuplicatesAvoided > 0) {
+        parts.push(`${mergeResult.totalDuplicatesAvoided} doublon(s) ignoré(s)`);
+      }
+      const conflictHint =
+        mergeResult.titleConflicts.length > 0
+          ? ` (déjà présent : « ${mergeResult.titleConflicts.slice(0, 2).join(' », « ')} »${mergeResult.titleConflicts.length > 2 ? '…' : ''})`
+          : '';
+
+      const summaryMessage =
+        changedGames.length === 0 && mergeResult.totalDuplicatesAvoided > 0
+          ? `ℹ️ Aucun jeu ajouté : ${mergeResult.totalDuplicatesAvoided} doublon(s) déjà présent(s) ignoré(s)${conflictHint}.`
+          : changedGames.length === 0
+            ? `ℹ️ Aucun jeu valide à importer dans ce fichier.`
+            : `${mazeWarnings.length > 0 ? '⚠️' : '🎉'} ${parts.join(', ')}${conflictHint}${mazeWarnings.length > 0 ? `. ${mazeWarnings[0]}` : ' — aucun doublon créé !'}`;
+
       setSyncToast({
-        message:
-          mazeWarnings.length > 0
-            ? `⚠️ ${normalizedImported.length} jeu(x) importé(s). ${mazeWarnings[0]}`
-            : `🎉 ${normalizedImported.length} jeux importés avec succès (tous types) !`,
+        message: summaryMessage,
         type: mazeWarnings.length > 0 ? 'error' : 'success',
       });
-      setTimeout(() => setSyncToast(null), mazeWarnings.length > 0 ? 7000 : 4000);
+      setTimeout(() => setSyncToast(null), mazeWarnings.length > 0 || mergeResult.totalDuplicatesAvoided > 0 ? 7000 : 4000);
     } catch (err: any) {
       setSyncToast({ message: `⚠️ Erreur lors de l'import : ${err.message}`, type: 'error' });
       setTimeout(() => setSyncToast(null), 5000);
@@ -3850,11 +3905,15 @@ export default function App() {
         setAllSubscribers(result.subscribers);
       }
       setLastSyncTime(Date.now());
+      const dupSuffix =
+        result.duplicatesRemoved && result.duplicatesRemoved > 0
+          ? ` (${result.duplicatesRemoved} doublon(s) retiré(s))`
+          : '';
       setSyncToast({
-        message: `🎉 Importation réussie : ${result.gamesCount} jeux, ${result.scoresCount} scores et ${result.subscribersCount || 0} abonnés restaurés !`,
+        message: `🎉 Importation réussie : ${result.gamesCount} jeux${dupSuffix}, ${result.scoresCount} scores et ${result.subscribersCount || 0} abonnés restaurés !`,
         type: 'success'
       });
-      setTimeout(() => setSyncToast(null), 4500);
+      setTimeout(() => setSyncToast(null), 5000);
     } catch (e: any) {
       console.error("JSON import error:", e);
       setSyncToast({ message: `⚠️ Échec de l'importation JSON : ${e.message}`, type: 'error' });
@@ -4326,14 +4385,29 @@ export default function App() {
     }).catch(() => ({ data: baseGame, changed: false, savedBytes: 0, compressedCount: 0 }));
     const gameWithTimestamp: GameItem = slimmed.data;
 
+    const matchedExisting = gamesRef.current.find((g) => isSameGameIdentity(g, gameWithTimestamp));
+    const canonicalGameToSave: GameItem = matchedExisting
+      ? {
+          ...gameWithTimestamp,
+          id: matchedExisting.id,
+          createdAt: matchedExisting.createdAt || gameWithTimestamp.createdAt,
+        }
+      : gameWithTimestamp;
+
     let updatedSortedList: GameItem[] = [];
     setGames(prev => {
-      const exists = prev.some(g => g.id === gameWithTimestamp.id);
+      const existingIdx = prev.findIndex(g => isSameGameIdentity(g, canonicalGameToSave));
       let updatedList: GameItem[];
-      if (exists) {
-        updatedList = prev.map(g => g.id === gameWithTimestamp.id ? gameWithTimestamp : g);
+      if (existingIdx >= 0) {
+        const canonicalExisting = prev[existingIdx];
+        const mergedGame = {
+          ...canonicalGameToSave,
+          id: canonicalExisting.id,
+          createdAt: canonicalExisting.createdAt || canonicalGameToSave.createdAt,
+        };
+        updatedList = prev.map((g, idx) => (idx === existingIdx ? mergedGame : g));
       } else {
-        updatedList = [gameWithTimestamp, ...prev];
+        updatedList = [canonicalGameToSave, ...prev];
       }
       const sorted = updatedList.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       updatedSortedList = sorted;
@@ -4349,9 +4423,9 @@ export default function App() {
     // Immediate single-doc sync to Firestore if Admin AND Authenticated
     if (isFirebaseAuthed && currentUserEmail && isAdminEmail(currentUserEmail)) {
       try {
-        await setDoc(doc(db, 'games', gameWithTimestamp.id), gameWithTimestamp);
+        await setDoc(doc(db, 'games', canonicalGameToSave.id), canonicalGameToSave);
       } catch (e: any) {
-        handleFirestoreError(e, OperationType.UPDATE, `games/${gameWithTimestamp.id}`);
+        handleFirestoreError(e, OperationType.UPDATE, `games/${canonicalGameToSave.id}`);
         console.warn("Could not save game to Firestore:", e);
       }
     }
@@ -4361,14 +4435,14 @@ export default function App() {
       await fetch('/api/games', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(gameWithTimestamp)
+        body: JSON.stringify(canonicalGameToSave)
       });
     } catch (e) {
       console.warn("Could not sync game to server:", e);
     }
 
     // Update local server backup without bulk-rewriting Firestore
-    triggerImmediateCloudSync(updatedSortedList.length > 0 ? updatedSortedList : [gameWithTimestamp, ...games]);
+    triggerImmediateCloudSync(updatedSortedList.length > 0 ? updatedSortedList : [canonicalGameToSave, ...games]);
   };
 
   // ==========================================
@@ -7590,6 +7664,7 @@ export default function App() {
           onRecordUnlock={handleRecordPostUnlock}
           onSaveSettings={handleSavePostSettings}
           onSwitchToGames={handleOpenGames}
+          onSwitchToMailClub={handleOpenMailClub}
           onSwitchToAdvent={handleOpenAdvent}
           onOpenLoginModal={() => setShowPostLoginModal(true)}
         />
@@ -8794,6 +8869,12 @@ export default function App() {
           </div>
         ) : (
           <div className="space-y-6 max-w-7xl mx-auto">
+            <MailClubPromoCard
+              context="games"
+              isSubscriber={false}
+              onOpenMailClub={handleOpenMailClub}
+            />
+
             {/* TOP SUMMARY STATS */}
             {(() => {
               const publishedAdventuresCount = adventures.filter((a) => !a.isDraft).length;
@@ -8896,7 +8977,7 @@ export default function App() {
                       editing={isAdminDirectEditingGames}
                       value={activeAdminGamesCopy.adminSubtitle}
                       onChange={(val) => setAdminGamesCopyDraft((d) => ({ ...d, adminSubtitle: val }))}
-                      className="text-xs sm:text-sm text-[#4A5A54] font-medium mt-1 leading-relaxed max-w-3xl"
+                      className="text-xs sm:text-sm text-[#4A5A54] font-medium mt-1 leading-relaxed w-full"
                     />
                   </div>
 
@@ -8995,6 +9076,8 @@ export default function App() {
                         hashi: { label: 'Hashi (Ponts)', icon: '🌉' },
                         slitherlink: { label: 'Slitherlink', icon: '➰' },
                         shadow_match: { label: 'Jeu des Ombres', icon: '👥' },
+                        fenetres: { label: 'Les fenêtres de Valbrume', icon: '🪟' },
+                        static_local: { label: 'Jeux locaux (Ateliers)', icon: '🕰️' },
                         association: { label: 'Association', icon: '🔗' },
                         true_false: { label: 'Vrai ou Faux', icon: '✅' },
                         who_am_i: { label: 'Qui suis-je ?', icon: '🎭' },
@@ -9006,7 +9089,7 @@ export default function App() {
                       if (adventures.length > 0) {
                         typeCounts['adventure'] = adventures.length;
                       }
-                      standaloneCatalogGames.forEach(g => {
+                      [...standaloneCatalogGames, ...STATIC_GAME_ITEMS].forEach(g => {
                         const t = (g.gameType === 'phrase') ? 'coded_phrase' : g.gameType;
                         typeCounts[t] = (typeCounts[t] || 0) + 1;
                       });
@@ -9031,7 +9114,7 @@ export default function App() {
                             }`}
                           >
                             <option value="all">
-                              {studioTokens.themeEmoji} Tous les types ({standaloneCatalogGames.length + adventures.length})
+                              {studioTokens.themeEmoji} Tous les types ({standaloneCatalogGames.length + STATIC_GAME_ITEMS.length + adventures.length})
                             </option>
                             {existingTypes.map((gt) => (
                               <option key={gt.type} value={gt.type}>
@@ -9111,16 +9194,17 @@ export default function App() {
                   })
                   .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 
-                const displayGames = standaloneCatalogGames.filter(game => {
+                const displayGames = [...standaloneCatalogGames, ...STATIC_GAME_ITEMS].filter(game => {
+                  const isStatic = isStaticLocalGame(game);
                   const matchesCategory = (() => {
                     if (!selectedCategoryFilters || selectedCategoryFilters.length === 0 || selectedCategoryFilters.includes('Toutes')) {
                       return true;
                     }
                     return selectedCategoryFilters.some(filterId => {
-                      if (filterId === 'Club') return Boolean(game.isClubGame || game.accessType === 'members');
-                      if (filterId === 'Gratuit') return game.accessType === 'public' || (!game.accessType && !game.isClubGame);
-                      if (filterId === 'Abonnés') return game.accessType === 'subscribers';
-                      if (filterId === 'Favoris') return favorites.includes(game.id);
+                      if (filterId === 'Club') return !isStatic && Boolean(game.isClubGame || game.accessType === 'members');
+                      if (filterId === 'Gratuit') return isStatic || game.accessType === 'public' || (!game.accessType && !game.isClubGame);
+                      if (filterId === 'Abonnés') return !isStatic && game.accessType === 'subscribers';
+                      if (filterId === 'Favoris') return !isStatic && favorites.includes(game.id);
                       return getGameCategory(game) === filterId;
                     });
                   })();
@@ -9133,11 +9217,13 @@ export default function App() {
                     return game.gameType === selectedGameTypeFilter;
                   })();
 
-                  const matchesSearch = !qLower || 
-                    game.title.toLowerCase().includes(qLower) || 
-                    game.description.toLowerCase().includes(qLower) ||
-                    (game.shortCode && game.shortCode.toLowerCase().includes(qLower)) ||
-                    (game.data?.text && String(game.data.text).toLowerCase().includes(qLower));
+                  const matchesSearch = isStatic
+                    ? matchesStaticGameSearch(game, qLower)
+                    : !qLower ||
+                      game.title.toLowerCase().includes(qLower) ||
+                      game.description.toLowerCase().includes(qLower) ||
+                      (game.shortCode && game.shortCode.toLowerCase().includes(qLower)) ||
+                      (game.data?.text && String(game.data.text).toLowerCase().includes(qLower));
 
                   return matchesCategory && matchesGameType && matchesSearch;
                 }).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
@@ -9177,27 +9263,44 @@ export default function App() {
                         onManageAdventure={() => setActiveTab('adventures')}
                       />
                     ))}
-                    {displayGames.map(game => (
-                      <GameCard
-                        key={game.id}
-                        game={game}
-                        canEdit={true}
-                        isFavorite={favorites.includes(game.id)}
-                        onToggleFavorite={toggleFavorite}
-                        onEdit={handleEditGame}
-                        onToggleDraft={handleToggleDraft}
-                        onToggleClubAccess={handleToggleClubAccess}
-                        onToggleAccessType={handleToggleAccessType}
-                        onPlay={(g) => {
-                          setPlayingGame(g);
-                          navigateToPath(`/jeu/${encodeURIComponent(g.shortCode || g.id.replace('game-', ''))}`, { silent: true });
-                          window.scrollTo({ top: 0, behavior: 'instant' as any });
-                        }}
-                        onViewStats={g => setSelectedGameForStats(g)}
-                        onDelete={handleDeleteGame}
-                        scores={scores}
-                      />
-                    ))}
+                    {displayGames.map(game => {
+                      const isStatic = isStaticLocalGame(game);
+                      const visualKey = isStatic ? getStaticGameVisualKey(game) : null;
+                      if (isStatic && visualKey) {
+                        return (
+                          <CarteAtelier
+                            key={game.id}
+                            visuel={visualKey}
+                            onPlay={() => setActiveStaticGame(game)}
+                          />
+                        );
+                      }
+                      return (
+                        <GameCard
+                          key={game.id}
+                          game={game}
+                          canEdit={!isStatic}
+                          isFavorite={!isStatic && favorites.includes(game.id)}
+                          onToggleFavorite={isStatic ? undefined : toggleFavorite}
+                          onEdit={isStatic ? undefined : handleEditGame}
+                          onToggleDraft={isStatic ? undefined : handleToggleDraft}
+                          onToggleClubAccess={isStatic ? undefined : handleToggleClubAccess}
+                          onToggleAccessType={isStatic ? undefined : handleToggleAccessType}
+                          onPlay={(g) => {
+                            if (isStatic) {
+                              setActiveStaticGame(g);
+                              return;
+                            }
+                            setPlayingGame(g);
+                            navigateToPath(`/jeu/${encodeURIComponent(g.shortCode || g.id.replace('game-', ''))}`, { silent: true });
+                            window.scrollTo({ top: 0, behavior: 'instant' as any });
+                          }}
+                          onViewStats={isStatic ? undefined : (g => setSelectedGameForStats(g))}
+                          onDelete={isStatic ? undefined : handleDeleteGame}
+                          scores={isStatic ? [] : scores}
+                        />
+                      );
+                    })}
                   </div>
                 );
               })()}
@@ -9205,6 +9308,13 @@ export default function App() {
           </div>
         )}
       </main>
+
+      {activeStaticGame && (
+        <StaticGameViewer
+          game={activeStaticGame}
+          onClose={() => setActiveStaticGame(null)}
+        />
+      )}
 
       {selectedGameForStats && (
         <SubscriberStatsModal

@@ -2548,6 +2548,60 @@ export const GAME_MODEL_DEFINITIONS: GameModelDefinition[] = [
       return { valid: errors.length === 0, errors, warnings };
     },
   },
+
+  // Les fenêtres de Valbrume
+  {
+    gameType: 'fenetres',
+    label: 'Les fenêtres de Valbrume',
+    category: 'Logique',
+    description:
+      'Retrouve qui a décoré chaque fenêtre et quel motif y brille dans une rue de Valbrume. Quatre difficultés accessibles dès le départ.',
+    requiredFields: ['gameType', 'title', 'data.streetIndex'],
+    optionalFields: [],
+    createDefaultData: () => ({
+      streetIndex: 0,
+    }),
+    canonicalExamplePayload: {
+      gameType: 'fenetres',
+      title: 'Les fenêtres de Valbrume · Rue des Orangers',
+      description:
+        'Retrouve les décorateurs et les motifs des fenêtres avant la nuit des lanternes. Quatre difficultés au choix.',
+      shortCode: 'VBFEN270',
+      accessType: 'public',
+      isClubGame: false,
+      isDraft: true,
+      data: {
+        streetIndex: 0,
+      },
+    },
+    normalizeData: (raw: any) => {
+      const warnings: string[] = [];
+      const errors: string[] = [];
+      const d = raw && typeof raw === 'object' ? raw : {};
+      const streetIndex = Number(d.streetIndex);
+      if (!Number.isInteger(streetIndex) || streetIndex < 0 || streetIndex > 4) {
+        errors.push('Le champ "data.streetIndex" doit être un entier entre 0 et 4.');
+      }
+      return {
+        normalized: {
+          ...d,
+          streetIndex:
+            Number.isInteger(streetIndex) && streetIndex >= 0 && streetIndex <= 4 ? streetIndex : 0,
+        },
+        warnings,
+        errors,
+      };
+    },
+    validateData: (d: any) => {
+      const errors: string[] = [];
+      const warnings: string[] = [];
+      const streetIndex = Number(d?.streetIndex);
+      if (!Number.isInteger(streetIndex) || streetIndex < 0 || streetIndex > 4) {
+        errors.push('Le champ "data.streetIndex" doit être un entier entre 0 et 4.');
+      }
+      return { valid: errors.length === 0, errors, warnings };
+    },
+  },
 ];
 
 export const TOTAL_CANONICAL_MODELS_COUNT = GAME_MODEL_DEFINITIONS.length;

@@ -562,6 +562,11 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
     else if (gameType === 'nonogram') {
        gameData = nonogramData;
     }
+    else if (gameType === 'fenetres') {
+      const rawIdx = Number((customGameData || initialGame?.data)?.streetIndex);
+      const streetIndex = Number.isInteger(rawIdx) && rawIdx >= 0 && rawIdx <= 4 ? rawIdx : 0;
+      gameData = { streetIndex };
+    }
     else if (['takuzu', 'kakuro', 'secret_code', 'digital_lock', 'maze', 'odd_one_out', 'hidden_objects', 'spot_difference', 'logical_sequence', 'true_false', 'who_am_i', 'battleship', 'magic_square', 'hitori', 'futoshiki', 'hashi', 'slitherlink', 'shadow_match', 'coded_phrase', 'text_ajoure'].includes(gameType)) {
        gameData = customGameData || initialGame?.data || {};
     }
@@ -926,6 +931,7 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
     { type: 'hashi', label: 'Hashi (Ponts)', icon: Layers, category: 'logique', tag: 'Lier les îles' },
     { type: 'slitherlink', label: 'Slitherlink', icon: Grid, category: 'logique', tag: 'Boucle fermée' },
     { type: 'logigramme', label: 'Logigramme (Tableau)', icon: Table, category: 'logique', tag: 'Déductions logiques' },
+    { type: 'fenetres', label: 'Les fenêtres de Valbrume', icon: Grid, category: 'logique', tag: '5 rues · 4 difficultés' },
     { type: 'logical_sequence', label: 'Suite Logique', icon: Shuffle, category: 'logique', tag: 'Continuer la suite' },
 
     // Observation & Image
@@ -1754,6 +1760,47 @@ export const GameCreator: React.FC<GameCreatorProps> = ({
                   {gameType === 'maze' && (
                     <MazeEditor data={customGameData} setData={setCustomGameData} title={title} />
                   )}
+                  {gameType === 'fenetres' && (() => {
+                    const streets = [
+                      'Rue des Orangers',
+                      'Rue des Platanes',
+                      'Avenue des Tilleuls',
+                      'Avenue de la Gare',
+                      'Rue des Marguerites',
+                    ];
+                    const rawIdx = Number((customGameData || initialGame?.data)?.streetIndex);
+                    const currentIdx = Number.isInteger(rawIdx) && rawIdx >= 0 && rawIdx <= 4 ? rawIdx : 0;
+                    return (
+                      <div className="bg-[#FAF6EE] border border-[#C99A3B]/40 rounded-2xl p-4 sm:p-5 space-y-3">
+                        <div className="space-y-1">
+                          <label htmlFor="fenetres-street-select" className="block text-sm font-bold text-[#1D3B31]">
+                            Rue de Valbrume à jouer
+                          </label>
+                          <p className="text-xs text-[#5C534A]">
+                            Les quatre niveaux de difficulté (Facile, Intermédiaire, Difficile, Expert) sont inclus et accessibles dès le départ pour la rue choisie.
+                          </p>
+                        </div>
+                        <select
+                          id="fenetres-street-select"
+                          value={currentIdx}
+                          onChange={(e) => {
+                            const nextIdx = Number(e.target.value);
+                            setCustomGameData({
+                              ...(customGameData || {}),
+                              streetIndex: Number.isInteger(nextIdx) && nextIdx >= 0 && nextIdx <= 4 ? nextIdx : 0,
+                            });
+                          }}
+                          className="w-full max-w-md px-3.5 py-2.5 bg-white border border-[#C99A3B]/50 rounded-xl text-sm font-semibold text-[#1E1B18] focus:outline-none focus:border-[#21463A]"
+                        >
+                          {streets.map((streetName, idx) => (
+                            <option key={streetName} value={idx}>
+                              {idx + 1}. {streetName} (streetIndex: {idx})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    );
+                  })()}
 
                 </div>
               </div>

@@ -1,0 +1,501 @@
+Ajoute au Salon des jeux la collection « Les ateliers de Valbrume » en utilisant les fichiers fournis ci-dessous. Chaque bloc contient un fichier entier. Ne copie pas les délimiteurs. Conserve les jeux existants.
+
+Objectif Firebase
+Utilise uniquement les ressources statiques du site. Ajoute trois cartes locales au salon en important le composant ci-dessous dans la vue du salon. Ne pas importer ces cartes dans games, dans la synchronisation, les sauvegardes cloud ou le classement. Ne pas créer de document, listener, score, événement analytique ou fonction serveur pour ces jeux. Aucun appel de victoire au portail existant. Ne lance aucune requête de préchargement. Un seul fichier HTML est chargé sur demande, au clic sur une carte. Les fichiers utilisent le stockage local du navigateur, sans données personnelles. Le salon parent peut conserver ses appels existants.
+
+Intégration
+Place les trois fichiers HTML dans public/ateliers/ et le composant dans src/components/AteliersValbrume.tsx. Importe { AteliersValbrume } depuis le bon chemin. Affiche <AteliersValbrume /> une seule fois dans la vue Salon, en dehors de la boucle des cartes. Respecte les règles d’accès à la page. Ces jeux sont gratuits et leurs fichiers statiques publics. Préserver les filtres existants et l’affichage mobile. Prévoir un aperçu avant publication. Ne pas publier automatiquement.
+
+Vérifications
+Tester les quatre niveaux et la reprise locale après actualisation, sur mobile et ordinateur. Vérifier dans Réseau que les fichiers ne se chargent qu’à l’ouverture et qu’aucun événement du jeu ne produit de trafic Firebase. Ne pas modifier les règles Firestore. Les sauvegardes sont locales à chaque appareil. Conserver les clés v1 si le générateur ne change pas. Si ses règles changent, incrémenter la version des clés pour éviter de rejouer des coups incompatibles.
+
+<<< DEBUT src/components/AteliersValbrume.tsx >>>
+import React, { useState } from 'react';
+const games = [
+ ['beffroi','Le mécanisme du beffroi','Synchronise les aiguilles des roues couplées.'],
+ ['gare','Le chef de gare','Règle les voies et évite les collisions.'],
+ ['reserve','La réserve de la papeterie','Range les cartons sans bloquer le passage.']
+];
+export function AteliersValbrume(){
+ const [active,setActive]=useState<number|null>(null);
+ return <section aria-label="Les ateliers de Valbrume" style={{margin:'1rem 0'}}>
+ <h2>Les ateliers de Valbrume</h2>
+ {active===null ? <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,230px),1fr))',gap:12}}>
+ {games.map(([id,title,summary],i)=><button type="button" key={id} onClick={()=>setActive(i)} style={{background:'#fbf6ea',border:'1px solid #d5c7ac',borderRadius:16,color:'#234942',padding:20,textAlign:'left'}}>
+ <strong>{title}</strong><p>{summary}</p><small>4 niveaux · Jouer →</small></button>)}</div> :
+ <><button type="button" onClick={()=>setActive(null)}>← Retour aux ateliers</button>
+ <iframe title={games[active][1]} src={'/ateliers/'+games[active][0]+'.html'} style={{display:'block',border:0,width:'100%',height:'85dvh',borderRadius:14}} /></>}
+ </section>
+}
+
+<<< FIN src/components/AteliersValbrume.tsx >>>
+
+<<< DEBUT public/ateliers/beffroi.html >>>
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Les ateliers de Valbrume</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#233c42;background:#f5efe2;font:15px/1.45 system-ui,sans-serif}main{max-width:970px;margin:auto;padding:16px}nav,section,footer,header{display:flex;align-items:center;gap:7px;flex-wrap:wrap}nav{margin:0 0 16px}header{justify-content:space-between}small{font-size:11px;letter-spacing:2px;color:#913e37;font-weight:800}h1{font:normal clamp(27px,4.3vw,40px) Georgia,serif;margin:5px 0 12px}button{font:600 14px system-ui;color:inherit;cursor:pointer;background:#fffcf4;border:1px solid #d5c7ac;padding:10px 13px;border-radius:10px}button[aria-pressed=true],#run,#more{background:#245650;color:white;border-color:#245650}button:disabled{opacity:.5;cursor:default}button:hover{border-color:#9c4a39}button:focus-visible,[data-i]:focus-visible{outline:3px solid #ea9752}#text{margin:12px 0;font-size:14px}#board{padding:10px;overflow:auto;background:radial-gradient(ellipse at top,#344e58,#122c37);border-radius:16px;box-shadow:0 4px 10px #233c4218}svg{display:block;width:100%;margin:auto;user-select:none}svg.dial,svg.stock{max-width:min(53vh,460px)}[data-i]{cursor:pointer;touch-action:manipulation}[data-i]:hover{filter:brightness(1.15)}#bar{display:flex;justify-content:space-between;align-items:center;margin:10px 0;gap:8px;flex-wrap:wrap}#pad{display:flex;justify-content:center;gap:5px}#pad button{font-size:22px;padding:5px 14px}#msg{font-weight:bold;min-height:23px;margin:9px 0;color:#803d33}#msg.ok{color:#21604a}#stats{font-weight:600;font-size:14px}#local{font-size:12px;color:#556662;margin-top:12px}#fresh{margin-left:auto}#level button{flex:1}#mobile{display:none}nav button{flex:auto}#games button[aria-pressed=true]{background:#70394b}footer{margin-top:8px}[hidden]{display:none!important}
+@media(max-width:640px){main{padding:10px}button{padding:10px 7px;font-size:12px}#level{gap:3px}#mobile{display:block;font-size:12px}nav button{font-size:13px}#fresh{margin-left:0}#board{padding:5px}#pad{width:100%}#pad button{flex:1}#text{font-size:13px}}
+</style>
+<main><nav id="games" aria-label="Jeu"></nav><header><small>VALBRUME · SALON DE JEUX</small><span id="stats"></span></header><h1 id="title"></h1><section id="level" aria-label="Difficulté"></section><div id="text"></div>
+<div id="board"></div><div id="mobile" hidden>Fais défiler les voies horizontalement pour voir les quais.</div><div id="bar"><strong id="steps"></strong><button id="run">Faire partir les trains</button><div id="pad" hidden></div></div>
+<div id="msg" role="status"></div><footer><button id="undo">Annuler</button><button id="reset">Recommencer</button><button id="hint">Un indice</button><button id="fresh">Nouvelle partie</button><button id="more" hidden>Partie suivante →</button></footer>
+<div id="local">Progression enregistrée sur ce navigateur · Chaque difficulté a sa propre partie.</div></main>
+<script>
+let seed=1,lv=0
+function rand(n){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return Math.floor(seed*n/4294967296)}
+function startSeed(g,l,k){lv=l;seed=(Math.imul(k,2654435761)+l*73157+g*33529+167)>>>0}
+
+function beffroi(){
+const n=[2,3,4,5][lv],N=n*n
+function spin(a,i,k=1){
+ for(let j=0;j<N;j++)if(Math.abs(i%n-j%n)+Math.abs(Math.floor(i/n)-Math.floor(j/n))===1)a[j]=(a[j]+4-k)%4
+ a[i]=(a[i]+k)%4
+}
+function solve(a){
+ let best=null
+ for(let r=0;r<4**n;r++){
+  let b=a.slice(),path=[]
+  for(let i=0;i<N;i++){
+   let k=i<n?(r>>2*i)&3:b[i-n]
+   if(k)spin(b,i,k)
+   for(let j=0;j<k;j++)path.push(i)
+  }
+  if(!b.some(Boolean)&&(!best||path.length<best.length))best=path
+ }
+ return best
+}
+function gen(){
+ let a,sol,tries=0
+ do{if(++tries===120)startSeed(0,lv,1);a=Array(N).fill(0);for(let i=0;i<N;i++)spin(a,i,rand(4));sol=solve(a)}while(sol.length<[3,9,17,29][lv])
+ return {a,sol}
+}
+function move(a,i){spin(a,i);return a}
+function show(a){
+ const w=100*n
+ let h='<svg viewBox="0 0 '+w+' '+w+'" class="dial" aria-label="Rouages du beffroi">'
+ for(let i=0;i<N;i++){
+ let x=i%n*100+50,y=Math.floor(i/n)*100+50,ok=!a[i]
+ h+=`<g transform="translate(${x} ${y})" role="button" aria-label="Roue ${i+1}, ${['haut','droite','bas','gauche'][a[i]]}" tabindex="0" data-i="${i}"><rect x="-49" y="-49" width="98" height="98" fill="transparent"/>`
+ for(let j=0;j<12;j++)h+=`<rect x="-6" y="-49" width="12" height="15" rx="2" fill="#c99553" transform="rotate(${j*30+((i%n+Math.floor(i/n))%2)*15})"/>`
+ h+=`<circle r="41" fill="#d2a261" stroke="#815530" stroke-width="2"/><circle r="34" fill="${ok?'#25655a':'#643346'}" stroke="#ffe0a2" stroke-width="2"/><path d="M-5 -32 L0 -27 5 -32" fill="#fff5c9"/><g transform="rotate(${a[i]*90})"><path d="M0 -25L8 -10H3V9H-3V-10H-8Z" fill="#fff4d2"/><circle r="5" fill="#e1ae6d"/></g><text text-anchor="middle" y="24" fill="white" font-size="11">${i+1}</text></g>`
+ }
+ return h+'</svg>'
+}
+return {gen,solve,move,show,win:a=>a.every(x=>!x),help:'Remets toutes les aiguilles vers le haut. Un clic tourne la roue d’un quart de tour à droite et ses voisines directes d’un quart à gauche. Les diagonales restent immobiles.',tip:i=>'Tourne la roue '+(i+1)+' d’un cran.',unit:'tours',goal:'Le beffroi sonne à nouveau !'}
+}
+
+const engines=[beffroi,null,null],titles=['Le mécanisme du beffroi','Le chef de gare','La réserve de la papeterie'],tabs=['Beffroi','Gare','Papeterie'],levels=['Facile','Intermédiaire','Difficile','Expert'],$=id=>document.getElementById(id)
+let index=0,game,b,a,s,cache={},timer=null,frame=0,lastKey
+const key=()=> 'valbrume.ateliers.v1.'+index+'.'+lv
+function save(){
+ cache[key()]=s
+ try{localStorage.setItem(key(),JSON.stringify(s));localStorage.setItem('valbrume.niveau.'+index,String(lv))}catch{$('local').textContent='Stockage bloqué. La progression reste disponible tant que cet onglet est ouvert.'}
+}
+function restore(){
+ try{return JSON.parse(localStorage.getItem(key()))||cache[key()]}catch{return cache[key()]}
+}
+function msg(t){$('msg').textContent=t}
+function replay(){a=b.a.slice();for(const i of s.moves)a=game.move(a,i,b)}
+function load(i,l,next=false){
+ clearInterval(timer);timer=null;frame=0;index=i
+ if(l==null){try{l=Number(localStorage.getItem('valbrume.niveau.'+index))}catch{l=0}}
+ lv=[0,1,2,3].includes(l)?l:0
+ let old=restore()
+ s=!old||next?{num:(old?.num||0)+1,moves:[],won:false}:old
+ startSeed(index,lv,s.num);game=engines[index]();b=game.gen();replay()
+ $('games').hidden=engines.filter(Boolean).length===1
+ $('games').innerHTML=tabs.map((x,j)=>engines[j]?'<button aria-pressed="'+(j===i)+'" onclick="load('+j+')">'+x+'</button>':'').join('')
+ $('level').innerHTML=levels.map((x,j)=>'<button aria-pressed="'+(j===lv)+'" onclick="load(index,'+j+')">'+x+'</button>').join('')
+ $('title').textContent=titles[i];$('text').textContent=game.help
+ $('run').hidden=i!==1;$('pad').hidden=i!==2;$('mobile').hidden=i!==1
+ $('board').scrollLeft=0;msg('');draw();save()
+}
+function draw(){
+ $('board').innerHTML=game.show(a,b,frame)
+ $('stats').textContent='Partie nº '+s.num
+ $('steps').textContent=s.moves.length+' '+game.unit+(index===0?' · minimum initial : '+b.sol.length:index===1?' · '+a.filter(Boolean).length+' croisements actifs':'')
+ $('undo').disabled=!s.moves.length||s.won||!!timer
+ $('hint').hidden=lv===3||s.won;$('more').hidden=!s.won;$('fresh').hidden=s.won
+ $('hint').disabled=$('run').disabled=s.won||!!timer
+ $('msg').className=s.won?'ok':''
+ if(s.won)msg(game.goal)
+ if(timer){let board=$('board'),rail=board.querySelector('svg');board.scrollLeft=rail.clientWidth*frame/b.cols.length-board.clientWidth/2}
+}
+function victory(){
+ if(s.won)return
+ s.won=true;save();draw()
+}
+function move(i){
+ if(s.won||timer)return
+ let v=game.move(a.slice(),i,b)
+ if(!v){msg('Passage bloqué. Essaie un autre côté.');return}
+ frame=0;a=v;s.moves.push(i);msg('')
+ if(index!==1&&game.win(a,b))victory();else persistAndDraw()
+}
+function persistAndDraw(){save();draw()}
+function pick(e){
+ let g=e.target.closest('[data-i]');if(!g)return
+ let i=Number(g.dataset.i);move(i)
+ if(e.type==='keydown')$('board').querySelector('[data-i="'+i+'"]')?.focus()
+}
+$('board').onclick=pick
+$('board').onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();pick(e)}}
+$('pad').innerHTML=['↑','→','↓','←'].map((x,i)=>'<button aria-label="'+['Haut','Droite','Bas','Gauche'][i]+'" onclick="move('+i+')">'+x+'</button>').join('')
+document.onkeydown=e=>{let i=['ArrowUp','ArrowRight','ArrowDown','ArrowLeft'].indexOf(e.key);if(index===2&&i>=0){e.preventDefault();move(i)}}
+$('undo').onclick=()=>{s.moves.pop();frame=0;replay();msg('');persistAndDraw()}
+$('reset').onclick=()=>{clearInterval(timer);timer=null;s.moves=[];s.won=false;save();load(index,lv)}
+$('fresh').onclick=()=>{if(!s.moves.length||confirm('Remplacer cette partie par une nouvelle grille ?'))load(index,lv,true)}
+$('more').onclick=()=>load(index,lv,true)
+$('hint').onclick=()=>{
+ if(!index){let p=game.solve(a);msg(game.tip(p[0]));return}
+ if(index===1){let i=a.findIndex((v,j)=>v!==b.sol.includes(j));msg(game.win(a,b)?'Lance les trains !':game.tip(i));return}
+ let t=b.a.slice()
+ for(let j=0;j<b.sol.length;j++){
+ if(t.join()===a.join()){msg(game.tip(b.sol[j]));return}
+ game.move(t,b.sol[j],b)
+ }
+ msg('Tu as quitté le parcours guidé. Annule des pas pour le retrouver ou poursuis ta propre solution.')
+}
+$('run').onclick=()=>{
+ if(timer||s.won)return
+ let r=game.route(a,b);frame=0;msg('Départ !')
+ timer=setInterval(()=>{
+ frame++
+ if(frame===r.length-1){
+ clearInterval(timer);timer=null
+ if(!r[frame]){let c=b.cols[frame-1].find(([i,id])=>id>=0&&a[id]&&r[frame-1][i]&&r[frame-1][i+1]);msg('Collision à l’aiguillage nº '+(c[1]+1)+'. Modifie le trajet puis relance.')}
+ else if(game.win(a,b)){victory();return}
+ else msg('Les trains sont arrivés, mais pas tous au bon quai. Ajuste le parcours.')
+ }
+ draw()
+ },520);draw()
+}
+load(index)
+</script></html>
+
+<<< FIN public/ateliers/beffroi.html >>>
+
+<<< DEBUT public/ateliers/gare.html >>>
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Les ateliers de Valbrume</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#233c42;background:#f5efe2;font:15px/1.45 system-ui,sans-serif}main{max-width:970px;margin:auto;padding:16px}nav,section,footer,header{display:flex;align-items:center;gap:7px;flex-wrap:wrap}nav{margin:0 0 16px}header{justify-content:space-between}small{font-size:11px;letter-spacing:2px;color:#913e37;font-weight:800}h1{font:normal clamp(27px,4.3vw,40px) Georgia,serif;margin:5px 0 12px}button{font:600 14px system-ui;color:inherit;cursor:pointer;background:#fffcf4;border:1px solid #d5c7ac;padding:10px 13px;border-radius:10px}button[aria-pressed=true],#run,#more{background:#245650;color:white;border-color:#245650}button:disabled{opacity:.5;cursor:default}button:hover{border-color:#9c4a39}button:focus-visible,[data-i]:focus-visible{outline:3px solid #ea9752}#text{margin:12px 0;font-size:14px}#board{padding:10px;overflow:auto;background:radial-gradient(ellipse at top,#344e58,#122c37);border-radius:16px;box-shadow:0 4px 10px #233c4218}svg{display:block;width:100%;margin:auto;user-select:none}svg.dial,svg.stock{max-width:min(53vh,460px)}[data-i]{cursor:pointer;touch-action:manipulation}[data-i]:hover{filter:brightness(1.15)}#bar{display:flex;justify-content:space-between;align-items:center;margin:10px 0;gap:8px;flex-wrap:wrap}#pad{display:flex;justify-content:center;gap:5px}#pad button{font-size:22px;padding:5px 14px}#msg{font-weight:bold;min-height:23px;margin:9px 0;color:#803d33}#msg.ok{color:#21604a}#stats{font-weight:600;font-size:14px}#local{font-size:12px;color:#556662;margin-top:12px}#fresh{margin-left:auto}#level button{flex:1}#mobile{display:none}nav button{flex:auto}#games button[aria-pressed=true]{background:#70394b}footer{margin-top:8px}[hidden]{display:none!important}
+@media(max-width:640px){main{padding:10px}button{padding:10px 7px;font-size:12px}#level{gap:3px}#mobile{display:block;font-size:12px}nav button{font-size:13px}#fresh{margin-left:0}#board{padding:5px}#pad{width:100%}#pad button{flex:1}#text{font-size:13px}}
+</style>
+<main><nav id="games" aria-label="Jeu"></nav><header><small>VALBRUME · SALON DE JEUX</small><span id="stats"></span></header><h1 id="title"></h1><section id="level" aria-label="Difficulté"></section><div id="text"></div>
+<div id="board"></div><div id="mobile" hidden>Fais défiler les voies horizontalement pour voir les quais.</div><div id="bar"><strong id="steps"></strong><button id="run">Faire partir les trains</button><div id="pad" hidden></div></div>
+<div id="msg" role="status"></div><footer><button id="undo">Annuler</button><button id="reset">Recommencer</button><button id="hint">Un indice</button><button id="fresh">Nouvelle partie</button><button id="more" hidden>Partie suivante →</button></footer>
+<div id="local">Progression enregistrée sur ce navigateur · Chaque difficulté a sa propre partie.</div></main>
+<script>
+let seed=1,lv=0
+function rand(n){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return Math.floor(seed*n/4294967296)}
+function startSeed(g,l,k){lv=l;seed=(Math.imul(k,2654435761)+l*73157+g*33529+167)>>>0}
+
+function gare(){
+const n=lv+4,m=[4,6,8,10][lv]
+function step(a,c,k){
+ let v=a.slice()
+ for(let j=0;j<c.length;j++){
+  const [i,id]=c[j]
+  if(id<0||k>>j&1){
+   if(id>=0&&v[i]&&v[i+1])return null
+   ;[v[i],v[i+1]]=[v[i+1],v[i]]
+  }
+ }
+ return v
+}
+function gen(){
+ for(let tries=0;;tries++){
+ if(tries===60)startSeed(1,lv,1);let id=0,cols=[],start=Array.from({length:n},(_,i)=>i<n-2?'ABCDE'[i]:'')
+ for(let j=n-1;j>0;j--){let k=rand(j+1);[start[k],start[j]]=[start[j],start[k]]}
+ let states=new Map([[start.join('.'),{a:start,path:[]}]])
+ for(let x=0;x<m;x++){
+ let c=[]
+ for(let i=x%2;i<n-1;i+=2)c.push([i,x>0&&x<m-1&&rand(5)===0?-1:id++])
+ cols.push(c)
+ let next=new Map()
+ for(const {a,path} of states.values())for(let k=0;k<1<<c.length;k++){
+ if(c.some(([,j],t)=>j<0&&(k>>t&1)))continue
+ let v=step(a,c,k);if(!v)continue
+ let p=path.concat(c.filter((_,t)=>k>>t&1).map(pair=>pair[1])),key=v.join('.')
+ if(!next.has(key)||next.get(key).path.length>p.length)next.set(key,{a:v,path:p})
+ }
+ states=next
+ }
+ let pool=[...states.values()].filter(z=>z.path.length>=(tries>20?2:[2,4,6,8][lv]))
+ if(pool.length){let q=pool[rand(pool.length)];return {a:Array(id).fill(false),sol:q.path,cols,start,target:q.a}}
+ }
+}
+function route(a,b){
+ let v=b.start,frames=[v]
+ for(let c of b.cols){
+ let k=c.reduce((u,[i,id],j)=>u|(a[id]?1<<j:0),0)
+ v=step(v,c,k);frames.push(v);if(!v)break
+ }
+ return frames
+}
+function show(a,b,f){
+ let w=m*75+120,h=n*67+24,Y=i=>45+i*67,X=i=>60+i*75
+ let s=`<svg class="rail" style="min-width:${w*.77}px" viewBox="0 0 ${w} ${h}">`
+ let frames=route(a,b),v=frames[f]||frames[f-1]||frames[0],x0=X(Math.max(0,frames[f]?f:f-1))
+ for(let i=0;i<n;i++){
+ let y=Y(i)
+ s+=`<path d="M35 ${y}H${w-34}" stroke="#79918e" stroke-width="4"/><text x="21" y="${y+5}" font-size="15" fill="#c2d7cd" text-anchor="middle">${b.start[i]||'·'}</text><rect x="${w-43}" y="${y-18}" width="36" height="36" rx="6" fill="#f2e4c4"/><text x="${w-25}" y="${y+6}" font-size="18" font-weight="bold" text-anchor="middle" fill="#203843">${b.target[i]||'–'}</text>`
+ }
+ b.cols.forEach((c,x)=>c.forEach(([i,id])=>{
+ let l=X(x)+7,t=Y(i),cross=id<0||a[id],color=id<0?'#99cee8':cross?'#ffbf68':'#a7caba'
+ s+=`<g ${id<0?'':'data-i="'+id+'" tabindex="0" role="button" aria-label="Aiguillage '+(id+1)+(cross?' croisé':' droit')+'"'}><rect x="${l}" y="${t-11}" width="61" height="89" rx="9" stroke="${color}" fill="#18323d"/><path d="M${l} ${t}l61 ${cross?67:0}M${l} ${t+67}l61 ${cross?-67:0}" stroke="${color}" stroke-width="4"/><circle cx="${l+30}" cy="${t+33}" r="14" fill="#18323d" stroke="${color}"/><text x="${l+30}" y="${t+38}" fill="${color}" text-anchor="middle" font-size="14">${id<0?'P':id+1}</text></g>`
+ }))
+ v.forEach((c,i)=>{if(c)s+=`<g pointer-events="none"><circle cx="${x0}" cy="${Y(i)}" r="18" fill="#ffda91" stroke="#122d36" stroke-width="3"/><text text-anchor="middle" x="${x0}" y="${Y(i)+6}" font-weight="bold" font-size="18" fill="#142e37">${c}</text></g>`})
+ return s+'</svg>'
+}
+return {gen,route,show,move(a,i){a[i]=!a[i];return a},win:(a,b)=>route(a,b).at(-1)?.join('.')===b.target.join('.'),help:'Conduis chaque train vers sa lettre à droite. Touche un numéro pour alterner rails droits et croisés. Tous les trains avancent ensemble. Deux trains sur un même croisement orange se heurtent. Les ponts bleus P sont fixes et sûrs. Un tiret indique une voie à laisser vide.',tip:i=>'Change l’aiguillage nº '+(i+1)+'.',unit:'réglages',goal:'Tous les trains sont à quai !'}
+}
+
+const engines=[null,gare,null],titles=['Le mécanisme du beffroi','Le chef de gare','La réserve de la papeterie'],tabs=['Beffroi','Gare','Papeterie'],levels=['Facile','Intermédiaire','Difficile','Expert'],$=id=>document.getElementById(id)
+let index=1,game,b,a,s,cache={},timer=null,frame=0,lastKey
+const key=()=> 'valbrume.ateliers.v1.'+index+'.'+lv
+function save(){
+ cache[key()]=s
+ try{localStorage.setItem(key(),JSON.stringify(s));localStorage.setItem('valbrume.niveau.'+index,String(lv))}catch{$('local').textContent='Stockage bloqué. La progression reste disponible tant que cet onglet est ouvert.'}
+}
+function restore(){
+ try{return JSON.parse(localStorage.getItem(key()))||cache[key()]}catch{return cache[key()]}
+}
+function msg(t){$('msg').textContent=t}
+function replay(){a=b.a.slice();for(const i of s.moves)a=game.move(a,i,b)}
+function load(i,l,next=false){
+ clearInterval(timer);timer=null;frame=0;index=i
+ if(l==null){try{l=Number(localStorage.getItem('valbrume.niveau.'+index))}catch{l=0}}
+ lv=[0,1,2,3].includes(l)?l:0
+ let old=restore()
+ s=!old||next?{num:(old?.num||0)+1,moves:[],won:false}:old
+ startSeed(index,lv,s.num);game=engines[index]();b=game.gen();replay()
+ $('games').hidden=engines.filter(Boolean).length===1
+ $('games').innerHTML=tabs.map((x,j)=>engines[j]?'<button aria-pressed="'+(j===i)+'" onclick="load('+j+')">'+x+'</button>':'').join('')
+ $('level').innerHTML=levels.map((x,j)=>'<button aria-pressed="'+(j===lv)+'" onclick="load(index,'+j+')">'+x+'</button>').join('')
+ $('title').textContent=titles[i];$('text').textContent=game.help
+ $('run').hidden=i!==1;$('pad').hidden=i!==2;$('mobile').hidden=i!==1
+ $('board').scrollLeft=0;msg('');draw();save()
+}
+function draw(){
+ $('board').innerHTML=game.show(a,b,frame)
+ $('stats').textContent='Partie nº '+s.num
+ $('steps').textContent=s.moves.length+' '+game.unit+(index===0?' · minimum initial : '+b.sol.length:index===1?' · '+a.filter(Boolean).length+' croisements actifs':'')
+ $('undo').disabled=!s.moves.length||s.won||!!timer
+ $('hint').hidden=lv===3||s.won;$('more').hidden=!s.won;$('fresh').hidden=s.won
+ $('hint').disabled=$('run').disabled=s.won||!!timer
+ $('msg').className=s.won?'ok':''
+ if(s.won)msg(game.goal)
+ if(timer){let board=$('board'),rail=board.querySelector('svg');board.scrollLeft=rail.clientWidth*frame/b.cols.length-board.clientWidth/2}
+}
+function victory(){
+ if(s.won)return
+ s.won=true;save();draw()
+}
+function move(i){
+ if(s.won||timer)return
+ let v=game.move(a.slice(),i,b)
+ if(!v){msg('Passage bloqué. Essaie un autre côté.');return}
+ frame=0;a=v;s.moves.push(i);msg('')
+ if(index!==1&&game.win(a,b))victory();else persistAndDraw()
+}
+function persistAndDraw(){save();draw()}
+function pick(e){
+ let g=e.target.closest('[data-i]');if(!g)return
+ let i=Number(g.dataset.i);move(i)
+ if(e.type==='keydown')$('board').querySelector('[data-i="'+i+'"]')?.focus()
+}
+$('board').onclick=pick
+$('board').onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();pick(e)}}
+$('pad').innerHTML=['↑','→','↓','←'].map((x,i)=>'<button aria-label="'+['Haut','Droite','Bas','Gauche'][i]+'" onclick="move('+i+')">'+x+'</button>').join('')
+document.onkeydown=e=>{let i=['ArrowUp','ArrowRight','ArrowDown','ArrowLeft'].indexOf(e.key);if(index===2&&i>=0){e.preventDefault();move(i)}}
+$('undo').onclick=()=>{s.moves.pop();frame=0;replay();msg('');persistAndDraw()}
+$('reset').onclick=()=>{clearInterval(timer);timer=null;s.moves=[];s.won=false;save();load(index,lv)}
+$('fresh').onclick=()=>{if(!s.moves.length||confirm('Remplacer cette partie par une nouvelle grille ?'))load(index,lv,true)}
+$('more').onclick=()=>load(index,lv,true)
+$('hint').onclick=()=>{
+ if(!index){let p=game.solve(a);msg(game.tip(p[0]));return}
+ if(index===1){let i=a.findIndex((v,j)=>v!==b.sol.includes(j));msg(game.win(a,b)?'Lance les trains !':game.tip(i));return}
+ let t=b.a.slice()
+ for(let j=0;j<b.sol.length;j++){
+ if(t.join()===a.join()){msg(game.tip(b.sol[j]));return}
+ game.move(t,b.sol[j],b)
+ }
+ msg('Tu as quitté le parcours guidé. Annule des pas pour le retrouver ou poursuis ta propre solution.')
+}
+$('run').onclick=()=>{
+ if(timer||s.won)return
+ let r=game.route(a,b);frame=0;msg('Départ !')
+ timer=setInterval(()=>{
+ frame++
+ if(frame===r.length-1){
+ clearInterval(timer);timer=null
+ if(!r[frame]){let c=b.cols[frame-1].find(([i,id])=>id>=0&&a[id]&&r[frame-1][i]&&r[frame-1][i+1]);msg('Collision à l’aiguillage nº '+(c[1]+1)+'. Modifie le trajet puis relance.')}
+ else if(game.win(a,b)){victory();return}
+ else msg('Les trains sont arrivés, mais pas tous au bon quai. Ajuste le parcours.')
+ }
+ draw()
+ },520);draw()
+}
+load(index)
+</script></html>
+
+<<< FIN public/ateliers/gare.html >>>
+
+<<< DEBUT public/ateliers/reserve.html >>>
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Les ateliers de Valbrume</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#233c42;background:#f5efe2;font:15px/1.45 system-ui,sans-serif}main{max-width:970px;margin:auto;padding:16px}nav,section,footer,header{display:flex;align-items:center;gap:7px;flex-wrap:wrap}nav{margin:0 0 16px}header{justify-content:space-between}small{font-size:11px;letter-spacing:2px;color:#913e37;font-weight:800}h1{font:normal clamp(27px,4.3vw,40px) Georgia,serif;margin:5px 0 12px}button{font:600 14px system-ui;color:inherit;cursor:pointer;background:#fffcf4;border:1px solid #d5c7ac;padding:10px 13px;border-radius:10px}button[aria-pressed=true],#run,#more{background:#245650;color:white;border-color:#245650}button:disabled{opacity:.5;cursor:default}button:hover{border-color:#9c4a39}button:focus-visible,[data-i]:focus-visible{outline:3px solid #ea9752}#text{margin:12px 0;font-size:14px}#board{padding:10px;overflow:auto;background:radial-gradient(ellipse at top,#344e58,#122c37);border-radius:16px;box-shadow:0 4px 10px #233c4218}svg{display:block;width:100%;margin:auto;user-select:none}svg.dial,svg.stock{max-width:min(53vh,460px)}[data-i]{cursor:pointer;touch-action:manipulation}[data-i]:hover{filter:brightness(1.15)}#bar{display:flex;justify-content:space-between;align-items:center;margin:10px 0;gap:8px;flex-wrap:wrap}#pad{display:flex;justify-content:center;gap:5px}#pad button{font-size:22px;padding:5px 14px}#msg{font-weight:bold;min-height:23px;margin:9px 0;color:#803d33}#msg.ok{color:#21604a}#stats{font-weight:600;font-size:14px}#local{font-size:12px;color:#556662;margin-top:12px}#fresh{margin-left:auto}#level button{flex:1}#mobile{display:none}nav button{flex:auto}#games button[aria-pressed=true]{background:#70394b}footer{margin-top:8px}[hidden]{display:none!important}
+@media(max-width:640px){main{padding:10px}button{padding:10px 7px;font-size:12px}#level{gap:3px}#mobile{display:block;font-size:12px}nav button{font-size:13px}#fresh{margin-left:0}#board{padding:5px}#pad{width:100%}#pad button{flex:1}#text{font-size:13px}}
+</style>
+<main><nav id="games" aria-label="Jeu"></nav><header><small>VALBRUME · SALON DE JEUX</small><span id="stats"></span></header><h1 id="title"></h1><section id="level" aria-label="Difficulté"></section><div id="text"></div>
+<div id="board"></div><div id="mobile" hidden>Fais défiler les voies horizontalement pour voir les quais.</div><div id="bar"><strong id="steps"></strong><button id="run">Faire partir les trains</button><div id="pad" hidden></div></div>
+<div id="msg" role="status"></div><footer><button id="undo">Annuler</button><button id="reset">Recommencer</button><button id="hint">Un indice</button><button id="fresh">Nouvelle partie</button><button id="more" hidden>Partie suivante →</button></footer>
+<div id="local">Progression enregistrée sur ce navigateur · Chaque difficulté a sa propre partie.</div></main>
+<script>
+let seed=1,lv=0
+function rand(n){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return Math.floor(seed*n/4294967296)}
+function startSeed(g,l,k){lv=l;seed=(Math.imul(k,2654435761)+l*73157+g*33529+167)>>>0}
+
+function reserve(){
+const n=7+lv,D=[-n,1,n,-1]
+function move(a,i,b){
+ let v=a[0]+D[i]
+ if(b.walls.includes(v))return null
+ let j=a.indexOf(v)
+ if(j>0){let w=v+D[i];if(b.walls.includes(w)||a.includes(w))return null;a[j]=w}
+ a[0]=v;return a
+}
+function win(a,b){return a.slice(1).every(v=>b.targets.includes(v))}
+function gen(){
+ for(let attempt=0;;attempt++){if(attempt===80)startSeed(2,lv,1)
+ let walls=[],free=[]
+ for(let i=0;i<n*n;i++)(i<n||i>=n*n-n||i%n===0||i%n===n-1?walls:free).push(i)
+ let draw=()=>free.splice(rand(free.length),1)[0]
+ for(let j=0;j<lv*2+2;j++)walls.push(draw())
+ let targets=Array.from({length:lv+2},draw),a=[draw(),...targets],sol=[],seen=new Set(),best=null
+ for(let k=0;k<50;k++){
+ let paths=new Map([[a[0],[]]])
+ for(let [v,path] of paths)D.forEach((d,i)=>{let w=v+d;if(!walls.includes(w)&&!a.includes(w)&&!paths.has(w))paths.set(w,path.concat(i))})
+ let opts=[]
+ for(let j=1;j<a.length;j++)D.forEach((d,i)=>{
+ let near=a[j]+d,far=near+d
+ if(!paths.has(near)||!paths.has(far))return
+ let next=a.slice();next[j]=near;next[0]=far
+ let key=next.slice(1).sort((a,b)=>a-b).join(',')
+ if(!seen.has(key))opts.push({next,key,path:paths.get(near).concat(i)})
+ })
+ if(!opts.length)break
+ let {next,key,path}=opts[rand(opts.length)];seen.add(key);a=next;sol=path.reverse().map(i=>(i+2)%4).concat(sol)
+ let dist=a.slice(1).reduce((s,v)=>s+Math.min(...targets.map(t=>Math.abs(t%n-v%n)+Math.abs(Math.floor(t/n)-Math.floor(v/n)))),0)
+ if(k>=3+lv*3&&dist>=3+2*lv&&a.slice(1).every(v=>!targets.includes(v))){best={a,sol,targets,walls};break}
+ }
+ if(best)return best
+ }
+}
+function show(a,b){
+ let s='<svg class="stock" viewBox="0 0 '+n*50+' '+n*50+'">'
+ for(let i=0;i<n*n;i++){
+ let wall=b.walls.includes(i),box=a.slice(1).includes(i),target=b.targets.includes(i),j=D.indexOf(i-a[0])
+ s+=`<g transform="translate(${i%n*50} ${Math.floor(i/n)*50})" ${j>=0&&!wall?'data-i="'+j+'"':''}><rect width="49" height="49" rx="4" fill="${wall?'#485965':target?'#fcebb4':'#c3aea0'}"/>`
+ if(wall)s+='<path d="M4 23H45M17 4V23M32 23V45" stroke="#30414d" stroke-width="3"/>'
+ if(target)s+='<path d="M25 5L45 25 25 45 5 25Z" fill="#a24b38"/>'
+ if(box)s+=`<rect x="4" y="4" width="41" height="41" rx="4" stroke="#553322" stroke-width="2" fill="${target?'#19654f':'#bd6d36'}"/><path d="M6 22H44M20 5H30V16H20Z" fill="#fadb99" stroke="#613821"/><text x="25" y="39" text-anchor="middle" fill="white" font-size="18">${target?'✓':'✉'}</text>`
+ if(a[0]===i)s+='<circle cx="25" cy="25" r="20" fill="#22364c"/><circle cx="25" cy="26" r="14" fill="#ffdbac"/><path d="M9 22 Q12 1 32 9 Q40 12 41 22Z" fill="#aa3b48"/><path d="M8 21H42" stroke="#ffba74" stroke-width="5"/><path d="M19 26v4m12-4v4" stroke="#342d34" stroke-width="3"/>'
+ s+='</g>'
+ }
+ return s+'</svg>'
+}
+return {gen,move,show,win,help:'Pousse chaque carton sur un losange rouge. Tu ne peux ni tirer ni pousser deux cartons à la fois. Utilise les flèches ou touche une case voisine. Un carton coincé ? Annule tes derniers pas.',tip:i=>'Avance vers '+['le haut','la droite','le bas','la gauche'][i]+'.',unit:'pas',goal:'Les cartons sont tous rangés !'}
+}
+
+const engines=[null,null,reserve],titles=['Le mécanisme du beffroi','Le chef de gare','La réserve de la papeterie'],tabs=['Beffroi','Gare','Papeterie'],levels=['Facile','Intermédiaire','Difficile','Expert'],$=id=>document.getElementById(id)
+let index=2,game,b,a,s,cache={},timer=null,frame=0,lastKey
+const key=()=> 'valbrume.ateliers.v1.'+index+'.'+lv
+function save(){
+ cache[key()]=s
+ try{localStorage.setItem(key(),JSON.stringify(s));localStorage.setItem('valbrume.niveau.'+index,String(lv))}catch{$('local').textContent='Stockage bloqué. La progression reste disponible tant que cet onglet est ouvert.'}
+}
+function restore(){
+ try{return JSON.parse(localStorage.getItem(key()))||cache[key()]}catch{return cache[key()]}
+}
+function msg(t){$('msg').textContent=t}
+function replay(){a=b.a.slice();for(const i of s.moves)a=game.move(a,i,b)}
+function load(i,l,next=false){
+ clearInterval(timer);timer=null;frame=0;index=i
+ if(l==null){try{l=Number(localStorage.getItem('valbrume.niveau.'+index))}catch{l=0}}
+ lv=[0,1,2,3].includes(l)?l:0
+ let old=restore()
+ s=!old||next?{num:(old?.num||0)+1,moves:[],won:false}:old
+ startSeed(index,lv,s.num);game=engines[index]();b=game.gen();replay()
+ $('games').hidden=engines.filter(Boolean).length===1
+ $('games').innerHTML=tabs.map((x,j)=>engines[j]?'<button aria-pressed="'+(j===i)+'" onclick="load('+j+')">'+x+'</button>':'').join('')
+ $('level').innerHTML=levels.map((x,j)=>'<button aria-pressed="'+(j===lv)+'" onclick="load(index,'+j+')">'+x+'</button>').join('')
+ $('title').textContent=titles[i];$('text').textContent=game.help
+ $('run').hidden=i!==1;$('pad').hidden=i!==2;$('mobile').hidden=i!==1
+ $('board').scrollLeft=0;msg('');draw();save()
+}
+function draw(){
+ $('board').innerHTML=game.show(a,b,frame)
+ $('stats').textContent='Partie nº '+s.num
+ $('steps').textContent=s.moves.length+' '+game.unit+(index===0?' · minimum initial : '+b.sol.length:index===1?' · '+a.filter(Boolean).length+' croisements actifs':'')
+ $('undo').disabled=!s.moves.length||s.won||!!timer
+ $('hint').hidden=lv===3||s.won;$('more').hidden=!s.won;$('fresh').hidden=s.won
+ $('hint').disabled=$('run').disabled=s.won||!!timer
+ $('msg').className=s.won?'ok':''
+ if(s.won)msg(game.goal)
+ if(timer){let board=$('board'),rail=board.querySelector('svg');board.scrollLeft=rail.clientWidth*frame/b.cols.length-board.clientWidth/2}
+}
+function victory(){
+ if(s.won)return
+ s.won=true;save();draw()
+}
+function move(i){
+ if(s.won||timer)return
+ let v=game.move(a.slice(),i,b)
+ if(!v){msg('Passage bloqué. Essaie un autre côté.');return}
+ frame=0;a=v;s.moves.push(i);msg('')
+ if(index!==1&&game.win(a,b))victory();else persistAndDraw()
+}
+function persistAndDraw(){save();draw()}
+function pick(e){
+ let g=e.target.closest('[data-i]');if(!g)return
+ let i=Number(g.dataset.i);move(i)
+ if(e.type==='keydown')$('board').querySelector('[data-i="'+i+'"]')?.focus()
+}
+$('board').onclick=pick
+$('board').onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();pick(e)}}
+$('pad').innerHTML=['↑','→','↓','←'].map((x,i)=>'<button aria-label="'+['Haut','Droite','Bas','Gauche'][i]+'" onclick="move('+i+')">'+x+'</button>').join('')
+document.onkeydown=e=>{let i=['ArrowUp','ArrowRight','ArrowDown','ArrowLeft'].indexOf(e.key);if(index===2&&i>=0){e.preventDefault();move(i)}}
+$('undo').onclick=()=>{s.moves.pop();frame=0;replay();msg('');persistAndDraw()}
+$('reset').onclick=()=>{clearInterval(timer);timer=null;s.moves=[];s.won=false;save();load(index,lv)}
+$('fresh').onclick=()=>{if(!s.moves.length||confirm('Remplacer cette partie par une nouvelle grille ?'))load(index,lv,true)}
+$('more').onclick=()=>load(index,lv,true)
+$('hint').onclick=()=>{
+ if(!index){let p=game.solve(a);msg(game.tip(p[0]));return}
+ if(index===1){let i=a.findIndex((v,j)=>v!==b.sol.includes(j));msg(game.win(a,b)?'Lance les trains !':game.tip(i));return}
+ let t=b.a.slice()
+ for(let j=0;j<b.sol.length;j++){
+ if(t.join()===a.join()){msg(game.tip(b.sol[j]));return}
+ game.move(t,b.sol[j],b)
+ }
+ msg('Tu as quitté le parcours guidé. Annule des pas pour le retrouver ou poursuis ta propre solution.')
+}
+$('run').onclick=()=>{
+ if(timer||s.won)return
+ let r=game.route(a,b);frame=0;msg('Départ !')
+ timer=setInterval(()=>{
+ frame++
+ if(frame===r.length-1){
+ clearInterval(timer);timer=null
+ if(!r[frame]){let c=b.cols[frame-1].find(([i,id])=>id>=0&&a[id]&&r[frame-1][i]&&r[frame-1][i+1]);msg('Collision à l’aiguillage nº '+(c[1]+1)+'. Modifie le trajet puis relance.')}
+ else if(game.win(a,b)){victory();return}
+ else msg('Les trains sont arrivés, mais pas tous au bon quai. Ajuste le parcours.')
+ }
+ draw()
+ },520);draw()
+}
+load(index)
+</script></html>
+
+<<< FIN public/ateliers/reserve.html >>>

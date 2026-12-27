@@ -26,6 +26,15 @@ import { GameCard } from './GameCard';
 import { OfficialShopHeader } from './OfficialShopHeader';
 import { Footer } from './Footer';
 import { ScrollToTopButton } from './ScrollToTopButton';
+import { MailClubPromoCard } from './common/MailClubPromoCard';
+import { StaticGameViewer } from './StaticGameViewer';
+import { CarteAtelier } from './CarteAtelier';
+import {
+  STATIC_GAME_ITEMS,
+  getStaticGameVisualKey,
+  isStaticLocalGame,
+  matchesStaticGameSearch,
+} from '../data/staticGamesRegistry';
 import { navigateToPath } from '../utils/appRouter';
 import {
   CHRISTMAS_PAGE_BG,
@@ -94,6 +103,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
   const [accessFilter, setAccessFilter] = useState<'all' | 'free' | 'club'>('all');
   const [selectedCategory, setSelectedCategory] = useState<string>('Toutes');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [activeStaticGame, setActiveStaticGame] = useState<GameItem | null>(null);
 
   // Code unlock state
   const [codeInputValue, setCodeInputValue] = useState('');
@@ -196,13 +206,12 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
     [adventures]
   );
 
-  const catalogBase = useMemo(
-    () =>
-      (allGames.length > 0 ? allGames : unlockedGames).filter(
-        (g) => g && !g.isDraft && isGameVisibleInCatalog(g, adventureGameIds)
-      ),
-    [allGames, unlockedGames, adventureGameIds]
-  );
+  const catalogBase = useMemo(() => {
+    const dynamic = (allGames.length > 0 ? allGames : unlockedGames).filter(
+      (g) => g && !g.isDraft && isGameVisibleInCatalog(g, adventureGameIds)
+    );
+    return [...dynamic, ...STATIC_GAME_ITEMS];
+  }, [allGames, unlockedGames, adventureGameIds]);
 
   const availableCategories = useMemo(() => {
     const cats = new Set<string>();
@@ -258,26 +267,32 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
     const q = searchQuery.trim().toLowerCase();
     return catalogBase
       .filter((game) => {
-        if (activeTab === 'favorites' && !favorites.includes(game.id)) return false;
-        if (activeTab === 'history' && !bestScoresMap.has(game.id)) return false;
+        const isStatic = isStaticLocalGame(game);
+        if (activeTab === 'favorites' && (isStatic || !favorites.includes(game.id))) return false;
+        if (activeTab === 'history' && (isStatic || !bestScoresMap.has(game.id))) return false;
 
-        if (!isSubscriber) {
+        if (!isSubscriber && !isStatic) {
           const isPublic = isPublicGame(game);
           const isUnlocked = unlockedGames.some((ug) => ug.id === game.id);
           const hasFullAccess = isPublic || isUnlocked;
           if (accessFilter === 'free' && !hasFullAccess) return false;
           if (accessFilter === 'club' && hasFullAccess) return false;
         }
+        if (!isSubscriber && isStatic && accessFilter === 'club') return false;
 
         if (selectedCategory !== 'Toutes' && getGameCategory(game) !== selectedCategory) {
           return false;
         }
 
         if (q) {
-          const matchesTitle = game.title.toLowerCase().includes(q);
-          const matchesDesc = (game.description || '').toLowerCase().includes(q);
-          const matchesCode = (game.shortCode || '').toLowerCase().includes(q);
-          if (!matchesTitle && !matchesDesc && !matchesCode) return false;
+          if (isStatic) {
+            if (!matchesStaticGameSearch(game, q)) return false;
+          } else {
+            const matchesTitle = game.title.toLowerCase().includes(q);
+            const matchesDesc = (game.description || '').toLowerCase().includes(q);
+            const matchesCode = (game.shortCode || '').toLowerCase().includes(q);
+            if (!matchesTitle && !matchesDesc && !matchesCode) return false;
+          }
         }
 
         return true;
@@ -385,6 +400,12 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
 
       {/* MAIN CONTAINER */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-6 sm:py-10 space-y-8">
+        <MailClubPromoCard
+          context="games"
+          isSubscriber={isSubscriber}
+          onOpenMailClub={onOpenMailClub}
+        />
+
         {/* EN-TÊTE ESPACE MEMBRE + STATUT MAIL CLUB STICKY */}
         <section className={`relative bg-gradient-to-b ${memberHeroGrad} border-2 border-[#C99A3B]/50 rounded-[28px] shadow-[0_14px_34px_rgba(33,70,58,0.10)] overflow-hidden`}>
           <ChaletAwningStrip />
@@ -726,16 +747,28 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                   isLocked={!isSubscriber && adventuresListToDisplay[0].accessType === 'subscribers'}
                   onOpenAdventure={onOpenAdventure}
                 />
+              ) : isStaticLocalGame(gamesListToDisplay[0]) && getStaticGameVisualKey(gamesListToDisplay[0]) ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                  <CarteAtelier
+                    key={gamesListToDisplay[0].id}
+                    visuel={getStaticGameVisualKey(gamesListToDisplay[0])!}
+                    onPlay={() => setActiveStaticGame(gamesListToDisplay[0])}
+                  />
+                </div>
               ) : (
                 <GameCard
                   key={gamesListToDisplay[0].id}
                   game={gamesListToDisplay[0]}
                   layout="horizontal"
-                  isLocked={!isSubscriber && !isPublicGame(gamesListToDisplay[0]) && !unlockedGames.some((ug) => ug.id === gamesListToDisplay[0].id)}
-                  isUnlockedByCode={!isPublicGame(gamesListToDisplay[0]) && unlockedGames.some((ug) => ug.id === gamesListToDisplay[0].id) && !isSubscriber}
-                  isFavorite={favorites.includes(gamesListToDisplay[0].id)}
-                  onToggleFavorite={onToggleFavorite}
+                  isLocked={!isStaticLocalGame(gamesListToDisplay[0]) && !isSubscriber && !isPublicGame(gamesListToDisplay[0]) && !unlockedGames.some((ug) => ug.id === gamesListToDisplay[0].id)}
+                  isUnlockedByCode={!isStaticLocalGame(gamesListToDisplay[0]) && !isPublicGame(gamesListToDisplay[0]) && unlockedGames.some((ug) => ug.id === gamesListToDisplay[0].id) && !isSubscriber}
+                  isFavorite={!isStaticLocalGame(gamesListToDisplay[0]) && favorites.includes(gamesListToDisplay[0].id)}
+                  onToggleFavorite={isStaticLocalGame(gamesListToDisplay[0]) ? undefined : onToggleFavorite}
                   onPlay={(g) => {
+                    if (isStaticLocalGame(g)) {
+                      setActiveStaticGame(g);
+                      return;
+                    }
                     const locked = !isSubscriber && !isPublicGame(g) && !unlockedGames.some((ug) => ug.id === g.id);
                     if (!locked) {
                       onPlayGame(g);
@@ -747,8 +780,8 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                   onOpenMailClub={onOpenMailClub}
                   patreonUrl="https://www.patreon.com/c/Stickyandkawaii62"
                   isMemberSpace={true}
-                  scores={scores}
-                  bestScore={bestScoresMap.get(gamesListToDisplay[0].id)}
+                  scores={isStaticLocalGame(gamesListToDisplay[0]) ? [] : scores}
+                  bestScore={isStaticLocalGame(gamesListToDisplay[0]) ? undefined : bestScoresMap.get(gamesListToDisplay[0].id)}
                 />
               )
             ) : (
@@ -756,9 +789,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                 className={`grid gap-5 ${
                   totalCatalogItemsToDisplay === 2
                     ? 'grid-cols-1 md:grid-cols-2'
-                    : totalCatalogItemsToDisplay === 3
-                    ? 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
-                    : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
+                    : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
                 }`}
               >
                 {onOpenAdventure &&
@@ -772,21 +803,34 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                     />
                   ))}
                 {gamesListToDisplay.map((game) => {
-                  const isPublic = isPublicGame(game);
-                  const isUnlocked = unlockedGames.some((ug) => ug.id === game.id);
-                  const isLocked = !isSubscriber && !isPublic && !isUnlocked;
-                  const best = bestScoresMap.get(game.id);
+                  const isStatic = isStaticLocalGame(game);
+                  const visualKey = isStatic ? getStaticGameVisualKey(game) : null;
+                  if (isStatic && visualKey) {
+                    return (
+                      <CarteAtelier
+                        key={game.id}
+                        visuel={visualKey}
+                        onPlay={() => setActiveStaticGame(game)}
+                      />
+                    );
+                  }
+                  const isPublic = isStatic || isPublicGame(game);
+                  const isUnlocked = !isStatic && unlockedGames.some((ug) => ug.id === game.id);
+                  const isLocked = !isStatic && !isSubscriber && !isPublic && !isUnlocked;
+                  const best = isStatic ? undefined : bestScoresMap.get(game.id);
 
                   return (
                     <GameCard
                       key={game.id}
                       game={game}
                       isLocked={isLocked}
-                      isUnlockedByCode={!isPublic && isUnlocked && !isSubscriber}
-                      isFavorite={favorites.includes(game.id)}
-                      onToggleFavorite={onToggleFavorite}
+                      isUnlockedByCode={!isStatic && !isPublic && isUnlocked && !isSubscriber}
+                      isFavorite={!isStatic && favorites.includes(game.id)}
+                      onToggleFavorite={isStatic ? undefined : onToggleFavorite}
                       onPlay={(g) => {
-                        if (!isLocked) {
+                        if (isStatic) {
+                          setActiveStaticGame(g);
+                        } else if (!isLocked) {
                           onPlayGame(g);
                         } else {
                           handleLockedCardAction(g);
@@ -796,7 +840,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                       onOpenMailClub={onOpenMailClub}
                       patreonUrl="https://www.patreon.com/c/Stickyandkawaii62"
                       isMemberSpace={true}
-                      scores={scores}
+                      scores={isStatic ? [] : scores}
                       bestScore={best}
                     />
                   );
@@ -872,6 +916,13 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
           )}
         </section>
       </main>
+
+      {activeStaticGame && (
+        <StaticGameViewer
+          game={activeStaticGame}
+          onClose={() => setActiveStaticGame(null)}
+        />
+      )}
 
       <Footer />
       <ScrollToTopButton />
