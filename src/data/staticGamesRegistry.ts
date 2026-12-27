@@ -163,6 +163,48 @@ export const STATIC_GAMES_CATALOG: StaticGameDefinition[] = [
     collection: 'Valbrume Post',
     createdAt: 1798362100009,
   },
+  {
+    id: 'vb-collection-timbres',
+    title: 'Les timbres de Valbrume',
+    description: 'Retourne les timbres pour réunir les paires.',
+    category: 'Mémoire',
+    shortCode: 'TIMBRES',
+    src: '/ateliers/collection.html?jeu=timbres',
+    badgeLabel: 'Les trésors de Valbrume',
+    subtitle: '4 niveaux · Paires',
+    icon: '📮',
+    themeColor: '#813d55',
+    collection: 'Les trésors de Valbrume',
+    createdAt: 1798362100010,
+  },
+  {
+    id: 'vb-collection-cartes',
+    title: 'Cartes postales en morceaux',
+    description: 'Échange deux fragments pour reconstituer le village.',
+    category: 'Observation',
+    shortCode: 'CARTES',
+    src: '/ateliers/collection.html?jeu=cartes',
+    badgeLabel: 'Les trésors de Valbrume',
+    subtitle: '4 niveaux · Puzzle',
+    icon: '🖼️',
+    themeColor: '#384d78',
+    collection: 'Les trésors de Valbrume',
+    createdAt: 1798362100011,
+  },
+  {
+    id: 'vb-collection-boutons',
+    title: 'Le solitaire de la mercerie',
+    description: 'Fais sauter les boutons pour n’en garder qu’un.',
+    category: 'Logique',
+    shortCode: 'BOUTONS',
+    src: '/ateliers/collection.html?jeu=boutons',
+    badgeLabel: 'Les trésors de Valbrume',
+    subtitle: '4 niveaux · Solitaire',
+    icon: '🧵',
+    themeColor: '#286058',
+    collection: 'Les trésors de Valbrume',
+    createdAt: 1798362100012,
+  },
 ];
 
 export const STATIC_GAME_ITEMS: GameItem[] = STATIC_GAMES_CATALOG.map((def) => ({
@@ -203,7 +245,10 @@ export type AtelierVisualKey =
   | 'fenetres'
   | 'croises'
   | 'meles'
-  | 'mystere';
+  | 'mystere'
+  | 'timbres'
+  | 'cartes'
+  | 'boutons';
 
 /** Association par identifiant stable vers la clé visuelle de CarteAtelier. */
 export const STATIC_GAME_VISUAL_BY_ID: Record<string, AtelierVisualKey> = {
@@ -218,6 +263,9 @@ export const STATIC_GAME_VISUAL_BY_ID: Record<string, AtelierVisualKey> = {
   'static-post-croises': 'croises',
   'static-post-meles': 'meles',
   'static-post-mystere': 'mystere',
+  'vb-collection-timbres': 'timbres',
+  'vb-collection-cartes': 'cartes',
+  'vb-collection-boutons': 'boutons',
 };
 
 export function getStaticGameVisualKey(game?: Partial<GameItem> | null): AtelierVisualKey | null {
@@ -232,7 +280,8 @@ export function isStaticLocalGame(game?: Partial<GameItem> | null): boolean {
     game.gameType === 'static_local' ||
     Boolean((game.data as any)?.isStaticLocal) ||
     id.startsWith('static-') ||
-    id.startsWith('vb-statique-')
+    id.startsWith('vb-statique-') ||
+    id.startsWith('vb-collection-')
   );
 }
 

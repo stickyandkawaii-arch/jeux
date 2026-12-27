@@ -1,0 +1,156 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Les trésors de Valbrume</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f9f3e8;color:#412c42;font:15px/1.45 system-ui}main{max-width:860px;margin:auto;padding:14px}nav,section,footer,header{display:flex;gap:7px;align-items:center;flex-wrap:wrap}header{justify-content:space-between;margin-top:12px;border-block:3px double #c2a887;padding:7px 0;font:600 13px Georgia;letter-spacing:1px}button{cursor:pointer;background:#fffcf6;color:inherit;font:600 14px system-ui;border:1px solid #d5bdab;border-radius:10px;padding:10px}button:disabled{opacity:.5;cursor:default}nav button,section button{flex:auto}button[aria-pressed=true],#next{background:var(--tone);border-color:var(--tone);color:white}h1{font:700 clamp(26px,4vw,36px) Georgia;margin:12px 0}#board{display:grid;gap:4px;padding:12px;border-radius:13px;margin:12px auto;background:#634958;box-shadow:0 4px #40293c;max-width:min(100%,65vh)}#board button{border:0;padding:0;min-width:0;background:transparent;overflow:hidden;border-radius:6px;position:relative}#board svg{width:100%;display:block}#board .chosen{outline:3px solid #ffdc69;z-index:2}#board button:focus-visible{outline:3px solid #fff}#board .found{opacity:.65}#board .found:after{content:"✓";position:absolute;right:5%;top:5%;background:#164437;color:white;border-radius:60%;width:21px}#board.puzzle{background:#483244;gap:2px;max-width:800px}#board.puzzle button{border-radius:1px;background-repeat:no-repeat}#board.mercerie{background-color:#405e59;background-image:repeating-linear-gradient(45deg,#ffffff06 0 2px,transparent 2px 6px)}#board .target{box-shadow:inset 0 0 0 3px #f7d070;border-radius:50%}#board .target svg{opacity:.8}#msg{min-height:24px;color:var(--tone);font-weight:bold}footer{margin-top:10px}#next{margin-left:auto}#local{font-size:12px;color:#785b63}#model{max-width:370px;margin:auto}#model svg{width:100%;border-radius:9px}#score{font-weight:bold}button:hover{filter:brightness(1.09)}[hidden]{display:none!important}@media(max-width:600px){main{padding:10px}nav,section,footer{gap:4px}button{font-size:12px;padding:10px 5px}#board{padding:6px;gap:3px}nav button{flex:1}header{font-size:11px}}
+</style>
+<main><nav id="games"></nav><header><span>✦ VALBRUME</span><span id="score"></span></header><h1 id="title"></h1><section id="levels"></section><p id="rules"></p><div id="model" hidden></div><div id="board"></div><div role="status" id="msg"></div><footer><button id="undo">Annuler</button><button id="help">Indice</button><button id="reset">Recommencer</button><button id="next">Nouvelle partie</button></footer><p id="local">Ta progression est enregistrée dans ce navigateur.</p></main>
+<script>
+function village(){let a=[0,0,1],N=3
+const rep=(k,f)=>Array.from({length:k},(_,i)=>f(i)).join(''),G=(x,y,h,r=0,extra='')=>`<g transform="translate(${x} ${y}) rotate(${r})" ${extra}>${h}</g>`,R=(x,y,w,h,c,r=0,s='none',t=1)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${c}" stroke="${s}" stroke-width="${t}"/>`,C=(x,y,r,c,s='none',t=1)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}" stroke="${s}" stroke-width="${t}"/>`,P=(d,f='none',s='none',w=1)=>`<path d="${d}" fill="${f}" stroke="${s}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"/>`,T=(x,y,v,z,c)=>`<text x="${x}" y="${y}" text-anchor="middle" font-family="Georgia,serif" font-weight="bold" font-size="${z}" fill="${c}">${v}</text>`,gold='#edbd75',cream='#ffefbc',ink='#211d36',brass='url(#brass)',star=(x,y,z)=>G(x,y,P('M0 -10Q1 -1 8 0Q1 1 0 10Q-1 1 -8 0Q-1 -1 0 -10',cream),0,'style="opacity:0.95" transform-origin="0 0"').replace('<path','<path transform="scale('+z+')"')
+let svg='<svg xmlns="http://www.w3.org/2000/svg" class="dial" viewBox="0 0 860 500"><defs>'
+for(let [id,list] of Object.entries({sky:['#161b42','#474479','#cf8290','#ffcf98'],brass:['#ffebac','#cf8344','#92512f','#f3c07a'],case:['#804546','#452737','#2b1d32'],plate:['#17233b','#34405a','#151b34'],good:['#113f4c','#277467'],off:['#40243f','#854364']})){
+svg+='<linearGradient id="'+id+'" x2="0" y2="100%">'+list.map((c,j)=>'<stop offset="'+j/(list.length-1)+'" stop-color="'+c+'"/>').join('')+'</linearGradient>'}
+svg+='<radialGradient id="glow"><stop stop-color="#ffe89c" stop-opacity=".6"/><stop offset="1" stop-color="#ffe49e" stop-opacity="0"/></radialGradient></defs>'
+svg+=R(0,0,860,500,'url(#sky)')+rep(140,i=>C((i*179+17)%860,i*i*11%257,0.65+i%3*.45,'#eee4fb'))+C(98,108,95,'url(#glow)')+P('M117 66A48 48 0 1 0 145 137A47 47 0 0 1 117 66',cream)
+svg+=rep(13,i=>star(24+i*71,36+(i*91)%148,i%3*.25+.45))
+svg+=P('M0 224L66 169 105 221 160 145 280 266H595L678 179 703 201 792 135 860 193V500H0Z','#68628b')+P('M0 224L66 169 105 221 69 192 61 199 58 188ZM105 221L160 145 208 193 162 169 159 181 150 178ZM703 201L792 135 860 193 794 157 784 174 781 160Z','#d4c5dc')+P('M0 250Q110 177 251 277H620Q740 236 860 212V500H0Z','#45496d')
+function pine(x,y,k,c){return G(x,y,'<g transform="scale('+k+')">'+P('M0 -95L-19 -58H-10L-27 -35H-16L-34 -8H-4V0H4V-8H34L16 -35H27L10 -58H19Z',c)+P('M-16 -63L0 -95L15 -65L1 -75L-2 -69L-5 -73Z','#ded9eb')+'</g>')}
+svg+=rep(44,i=>pine(i*20,296+i*5%23,.4+i*31%8*.08,'#303859'))
+function home(x,y,w,h,k){
+let t=R(0,0,w,h,['#9c5e70','#665375','#cf825e','#4c5369'][k%4])+R(w*.7,-29,9,28,ink)+P('M-6 2L'+w/2+' -37L'+(w+6)+' 2Z','#352949')+P('M-6 2L'+w/2+' -37L'+(w+6)+' 2','none','#f8e9de',6)+C(w/2,-10,5,'#ffcb71')
+for(let j=0;j<6;j++){let px=(j%3+.5)*w/3,py=18+Math.floor(j/3)*26;t+=R(px-6,py-9,12,18,ink,2)+R(px-4,py-7,8,14,(j*7+k*11)%23<3+20*a.filter(v=>!v).length/N?cream:'#4f4c6a',1)+P('M'+px+' '+(py-7)+'v14m-5 -8h10','none','#754354',1.3)}
+return G(x,y,t)}
+svg+=rep(16,i=>home(i*59-12,288+i*37%54,58,150,i))+rep(12,i=>home(i*83-30,389+i*41%50,81,120,i+2))
+svg+=pine(13,482,1.9,'#202940')+pine(837,471,1.65,'#192740')+P('M0 459Q81 433 172 465T860 455V500H0Z','#d8d5eb')
+function lantern(x,y){return G(x,y,P('M0 -190V-29','none',ink,3)+C(0,0,69,'url(#glow)')+C(0,-29,6,'none',gold,2)+P('M-16 -17H16L11 19H-11Z','#ffd77e',ink,3)+P('M-21 -17L0 -29L21 -17ZM-12 20H12L0 28Z',ink)+P('M-8 -16L-4 18M8 -16L4 18','none','#995b3f',2)+star(0,0,.8))}
+svg+=lantern(737,82)+lantern(802,48)
+return svg+'</svg>'}
+const colors=['#cd6c6d','#438580','#966890','#56789a','#d9974d','#618654'],cream='#fff0ce',ink='#412c42'
+const rep=(n,f)=>Array.from({length:n},(_,i)=>f(i)).join(''),G=(x,y,h,r=0)=>`<g transform="translate(${x} ${y}) rotate(${r})">${h}</g>`,R=(x,y,w,h,c,r=0)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${c}"/>`,C=(x,y,r,c)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`,P=(d,c,o='none',w=1)=>`<path d="${d}" stroke="${o}" stroke-width="${w}" fill="${c}" stroke-linejoin="round"/>`,svg=(w,h,s)=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}">${s}</svg>`
+const labels=['enveloppe','sapin','rose','tasse','lune','maison','livre','pomme','clé','montagne','moufle','soleil','papillon','bougie','champignon','poire','flocon','cerises']
+function stamp(i){
+let c=colors[i%6],y='#ffd17e',w=cream,b=ink
+let motifs=[
+R(-26,-18,52,36,w,3)+P('M-25 -16L0 4 25 -16','none',c,3)+C(0,4,7,'#ad4653')+C(0,4,3,y),
+R(-4,7,8,19,b)+P('M0 -28L-16 -5H-8L-23 17H23L8 -5H16Z',w)+C(0,-22,4,y),
+rep(8,j=>G(0,0,C(0,-14,10,w),45*j))+C(0,0,10,y),
+C(17,1,13,w)+C(17,1,8,c)+P('M-24 -6H17Q18 20 -3 20Q-24 20 -24 -6',w)+R(-26,19,49,4,y,2)+P('M-10 -11q-5 -6 0 -12M0 -11q-5 -6 0 -12','none',w,3),
+P('M6 -25A25 25 0 1 0 24 11A24 24 0 0 1 6 -25',w)+P('M13 -16l3 7 6 2-6 2-3 7-3-7-6-2 6-2Z',w),
+R(-19,-6,38,31,w)+P('M-26 -5L0 -27 26 -5Z','#b84953')+R(-6,4,12,21,c),
+P('M0 -15Q-15 -25 -27 -19V19Q-10 15 0 23Q12 15 27 19V-19Q13 -25 0 -15',w)+R(-1,-14,2,35,c),
+C(-8,4,15,'#fc9e83')+C(8,4,15,'#fc9e83')+P('M0 -6Q-1 -24 16 -22Q15 -11 0 -6',w),
+C(-11,-11,14,y)+C(-11,-11,8,c)+P('M-3 -3L21 21M15 15L21 9M9 9L15 3','none',y,6),
+P('M-29 19L-5 -24L6 -6L14 -15L31 19Z',w)+P('M-19 18L-6 -4L4 10L13 3L24 18Z',c),
+P('M-12 17Q-30 4 -24 -3Q-21 -10 -12 -3V-13C-12 -31 14 -31 14 -12V18Z',w)+R(-14,14,30,10,y,3),
+rep(12,j=>G(0,0,R(-2,-27,4,8,y,2),30*j))+C(0,0,15,y),
+rep(2,j=>G(0,0,C(-12,-9,13,w)+C(-10,11,9,y),j*180))+R(-2,-12,4,26,b,2),
+R(-11,-4,22,29,w,3)+P('M0 -28Q-17 -8 0 -6Q15 -7 0 -28',y),
+P('M-5 -4L-11 23Q0 28 11 23L6 -4Z',w)+P('M-25 2Q-22 -26 0 -24Q22 -26 25 2Z','#ec8a71')+C(-10,-8,4,w)+C(7,-14,4,w),
+P('M0 -21C-13 -21 -7 -8 -17 3Q-27 28 0 25Q27 28 17 3C7 -8 13 -21 0 -21',y)+R(-2,-28,4,9,b),
+rep(6,j=>G(0,0,P('M0 0V-26M-8 -21L0 -13L8 -21','none',w,3),j*60)),
+P('M-15 9L5 -19L14 12','none',w,3)+C(-14,11,11,'#ff9b94')+C(13,11,11,'#ff9b94')]
+return R(2,2,96,96,w,6)+rep(4,j=>G(50,50,rep(10,k=>C(-44+k*10,-48,2.4,'#634958')),j*90))+R(9,9,82,82,c,2)+G(50,45,motifs[i])+R(21,77,58,1,w)+'<text x="50" y="87" fill="#fff7de" text-anchor="middle" font-family="Georgia" font-size="8" letter-spacing="1">VALBRUME</text>'
+}
+function peg(i){return C(50,54,43,'#463044')+C(50,49,42,colors[i%6])+C(50,49,34,'#ffffff50')+C(50,49,30,colors[i%6])+rep(4,k=>C(40+k%2*20,39+Math.floor(k/2)*20,6,ink))+P('M40 39L60 59M40 59L60 39','none',cream,4)}
+const back=R(2,2,96,96,cream,6)+R(7,7,86,86,'#793d55',4)+rep(4,j=>G(50,50,P('M-31 -31Q-8 -32 0 -16Q8 -32 31 -31Q29 -10 12 -9','none','#f8c685',2),90*j))+P('M50 29L56 44L71 50L56 56L50 71L44 56L29 50L44 44Z',cream)
+
+const $=id=>document.getElementById(id),titles=['Les timbres de Valbrume','Cartes postales en morceaux','Le solitaire de la mercerie'],levels=['Facile','Intermédiaire','Difficile','Expert'],mode=['timbres','cartes','boutons'].indexOf(new URLSearchParams(location.search).get('jeu')),idx=n=>Array.from({length:n},(_,i)=>i),pick=a=>a[Math.floor(Math.random()*a.length)]
+function shuffle(a){for(let i=a.length-1;i;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function jumps(a,n,reverse=false){
+let out=[]
+for(let i=0;i<a.length;i++)if(a[i])for(let [x,y] of [[0,1],[0,-1],[1,0],[-1,0]]){
+let X=i%n+x*2,Y=Math.floor(i/n)+y*2,j=i+x+y*n,k=Y*n+X
+if(X>=0&&X<n&&Y>=0&&Y<n&&!a[k]&&!!a[j]!==reverse)out.push([i,j,k])
+}return out
+}
+function jump(a,[i,j,k]){a[i]=0;a[j]=1-a[j];a[k]=1}
+function gen(g,l){
+if(!g){let n=[4,8,12,18][l],v=shuffle(idx(18)).slice(0,n);return {a:shuffle(v.concat(v)),found:[],n:[4,4,6,6][l]}}
+if(g===1){let n=[3,4,6,8][l],m=[2,3,4,6][l],a=idx(n*m);do{shuffle(a)}while(a.some((v,i)=>v===i));return {n,m,a,scene:Math.floor(Math.random()*4)}}
+let n=l+4,goal=[5,9,14,20][l]
+for(;;){let a=Array(n*n).fill(0),sol=[];a[Math.floor(n*n/2)]=1
+while(sol.length<goal){let q=pick(jumps(a,n,true));if(!q)break;jump(a,q);sol.unshift(q.reverse())}
+if(sol.length===goal)return {n,a,sol}}
+}
+let g,l,s,key,cache={},selected=-1,timer=null,picture='',busy=false
+function save(){cache[key]=s;try{localStorage.setItem(key,JSON.stringify(s));localStorage.setItem('vbs.level.'+g,String(l))}catch{$('local').textContent='Sauvegarde temporaire dans cet onglet.'}}
+function load(i,j,fresh=false){
+clearTimeout(timer);busy=false;selected=-1;g=i;l=j??0
+if(j==null)try{l=Number(localStorage.getItem('vbs.level.'+g))||0}catch{}
+key='vbs.album.1.'+g+'.'+l;s=cache[key]
+if(!s)try{s=JSON.parse(localStorage.getItem(key))}catch{}
+if(!s||fresh){let b=gen(g,l);s={...b,initial:b.a.slice(),moves:[],tries:0}}
+document.body.style.setProperty('--tone',['#813d55','#384d78','#286058'][g])
+$('games').hidden=mode>=0;$('games').innerHTML=titles.map((t,i)=>`<button aria-pressed="${i===g}" onclick="load(${i})">${t}</button>`).join('')
+$('levels').innerHTML=levels.map((t,i)=>`<button aria-pressed="${i===l}" onclick="load(g,${i})">${t}</button>`).join('')
+$('title').textContent=titles[g];$('rules').textContent=['Retourne deux timbres à la fois pour retrouver chaque paire de ta collection.','Touche deux fragments pour échanger leurs places et reconstituer la vue de Valbrume.','Garde un seul bouton sur le tissu. Choisis un bouton puis une case vide deux places plus loin, horizontalement ou verticalement. Le bouton sauté disparaît.'][g]
+$('help').hidden=l===3;$('help').textContent=['Voir les timbres','Voir le modèle','Un indice'][g];$('undo').hidden=!g;$('model').hidden=true
+if(g===1){let art=village().replace('#161b42',['#161b42','#285558','#763857','#343c65'][s.scene]).replace('#474479',['#474479','#60a499','#eb946d','#7087bd'][s.scene]).replace('#cf8290',['#cf8290','#d3c788','#ffce83','#c6dfea'][s.scene]).replace('<svg ','<svg width="860" height="500" ');picture='url("data:image/svg+xml,'+encodeURIComponent(art)+'")';$('model').innerHTML=art}
+say('');render();save()
+}
+function won(){return !g?s.found.length===s.a.length:g===1?s.a.every((v,i)=>v===i):s.a.reduce((x,y)=>x+y)===1}
+function say(x){$('msg').textContent=x}
+function render(reveal=-1){
+let {n,a,m}=s,b=$('board'),end=won(),legal=g===2?jumps(a,n):[]
+b.className=['album','puzzle','mercerie'][g];b.style.gridTemplateColumns='repeat('+n+',minmax(0,1fr))'
+b.innerHTML=a.map((v,i)=>{
+let matched=!g&&s.found.includes(i),open=matched||selected===i||reveal===i||reveal===-2,can=legal.some(q=>q[0]===selected&&q[2]===i)
+let icon=!g?svg(100,100,open?stamp(v):back):g===2?svg(100,100,v?peg((i*7+Math.floor(i/n))%6):C(50,50,29,'#253d3b')+C(50,54,24,'#304b46')):''
+return `<button data-i="${i}" aria-label="${!g&&open?labels[v]:g===2?(v?'Bouton ':'Vide ')+(i+1):'Case '+(i+1)}" class="${selected===i?'chosen':matched?'found':can?'target':''}">${icon}</button>`
+}).join('')
+if(g===1)Array.from(b.children).forEach((el,i)=>Object.assign(el.style,{aspectRatio:String(860*m/(500*n)),backgroundImage:picture,backgroundSize:n*100+'% '+m*100+'%',backgroundPosition:(a[i]%n)*100/(n-1)+'% '+Math.floor(a[i]/n)*100/(m-1)+'%'}))
+$('score').textContent=!g?s.found.length/2+' / '+a.length/2+' paires · '+s.tries+' essais':g===1?a.filter((v,i)=>v===i).length+' / '+a.length+' pièces en place':a.reduce((x,y)=>x+y)+' boutons · '+s.moves.length+' sauts'
+$('undo').disabled=!s.moves.length;$('help').disabled=end||busy;$('next').textContent=end?'Partie suivante →':'Nouvelle partie'
+if(end)say(['La collection est complète !','La carte est prête à être envoyée !','Un seul bouton sur le tissu. Bravo !'][g])
+else if(g===2&&!legal.length)say('Plus de saut possible. Annule un ou plusieurs coups.')
+}
+function choose(i){
+if(busy||won())return
+let {a,n,moves}=s;say('')
+if(!g){
+ if(s.found.includes(i)||selected===i)return
+ if(selected<0){selected=i;render();return}
+ s.tries++
+ if(a[i]===a[selected]){s.found.push(i,selected);selected=-1}
+ else{busy=true;render(i);timer=setTimeout(()=>{busy=false;selected=-1;render()},950);save();return}
+}else if(g===1){
+ if(selected===-1)selected=i
+ else{if(selected!==i){moves.push([selected,i]);[a[selected],a[i]]=[a[i],a[selected]]}selected=-1}
+}else if(a[i])selected=i===selected?-1:i
+else{let q=jumps(a,n).find(v=>v[0]===selected&&v[2]===i);if(q){jump(a,q);moves.push(q);selected=-1}else say('Choisis un bouton puis une case cerclée de jaune.')}
+save();render()
+}
+let arm=null,armTimer=null
+function clearArm(){clearTimeout(armTimer);arm=null;armTimer=null;if($('reset')){$('reset').textContent='Recommencer';$('reset').style.cssText=''}if($('next')){$('next').textContent=won()?'Partie suivante →':'Nouvelle partie';$('next').style.cssText=''}}
+function confirmAction(id,label,text,run){
+ if(arm===id){clearArm();run();return}
+ clearArm();arm=id
+ $(id).textContent=label
+ $(id).style.cssText='background:#b84953;border-color:#b84953;color:#fff'
+ say(text)
+ armTimer=setTimeout(()=>{clearArm();if(!won())say('')},4000)
+}
+$('board').onclick=e=>{clearArm();let b=e.target.closest('button');if(b)choose(+b.dataset.i)}
+$('levels').addEventListener('click',clearArm,true)
+$('games').addEventListener('click',clearArm,true)
+$('undo').onclick=()=>{clearArm();let q=s.moves.pop();if(!q)return
+if(g===1){let [i,j]=q;[s.a[i],s.a[j]]=[s.a[j],s.a[i]]}else jump(s.a,q.slice().reverse())
+selected=-1;say('');save();render()}
+$('reset').onclick=()=>{
+ const doReset=()=>{clearArm();s.a=s.initial.slice();s.found=[];s.moves=[];s.tries=0;save();load(g,l)}
+ if(won()||!s.moves.length&&!s.tries){doReset();return}
+ confirmAction('reset','Confirmer ?','Clique encore sur « Confirmer ? » pour recommencer cette partie.',doReset)
+}
+$('next').onclick=()=>{
+ const doNext=()=>{clearArm();load(g,l,true)}
+ if(won()||!s.moves.length&&!s.tries){doNext();return}
+ confirmAction('next','Confirmer ?','Clique encore sur « Confirmer ? » pour remplacer cette partie.',doNext)
+}
+$('help').onclick=()=>{
+ clearArm()
+ if(!g){busy=true;selected=-1;render(-2);timer=setTimeout(()=>{busy=false;render()},[3000,2200,1500][l])}
+ else if(g===1){$('model').hidden=!$('model').hidden;$('help').textContent=$('model').hidden?'Voir le modèle':'Masquer le modèle'}
+ else{let v=s.initial.slice();for(let q of s.sol){if(v.join()===s.a.join()){selected=q[0];render();say('Saute vers la ligne '+(1+Math.floor(q[2]/s.n))+', colonne '+(1+q[2]%s.n)+'.');return}jump(v,q)}say('Tu as pris une autre voie. Annule quelques sauts pour retrouver la solution guidée.')}
+}
+load(Math.max(mode,0))
+</script></html>
+

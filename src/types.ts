@@ -1,4 +1,4 @@
-export type GameCategory = 'Mots' | 'Mémoire' | 'Logique' | 'Quiz';
+export type GameCategory = 'Mots' | 'Mémoire' | 'Logique' | 'Observation' | 'Quiz';
 
 export type GameType = 
   | 'wordsearch' 

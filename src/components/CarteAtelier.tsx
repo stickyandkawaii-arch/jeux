@@ -49,6 +49,21 @@ const jeux = {
     "Le mot mystère",
     "Retrouve cinq mots grâce aux définitions avant que les pétales ne tombent.",
     "MOTS"
+  ],
+  "timbres": [
+    "Les timbres de Valbrume",
+    "Retourne les timbres pour réunir les paires.",
+    "MÉMOIRE"
+  ],
+  "cartes": [
+    "Cartes postales en morceaux",
+    "Échange deux fragments pour reconstituer le village.",
+    "OBSERVATION"
+  ],
+  "boutons": [
+    "Le solitaire de la mercerie",
+    "Fais sauter les boutons pour n’en garder qu’un.",
+    "LOGIQUE"
   ]
 } as const;
 
@@ -63,6 +78,8 @@ export const CarteAtelier: React.FC<{visuel:keyof typeof jeux;onPlay:()=>void;ad
      ? '/apercus/beffroi-nuit-v2.svg'
      : visuel === 'croises' || visuel === 'meles' || visuel === 'mystere'
      ? '/apercus/post-' + visuel + '.svg'
+     : visuel === 'timbres' || visuel === 'cartes' || visuel === 'boutons'
+     ? '/apercus/vb-' + visuel + '.svg'
      : '/apercus/' + visuel + '.svg';
  return (
   <article className="group bg-white hover:bg-[#FDFBF7] border border-[#A8C1D0] hover:border-[#4E82A6] rounded-[20px] overflow-hidden shadow-[0_3px_12px_rgba(33,67,92,0.08)] hover:shadow-[0_6px_18px_rgba(33,67,92,0.12)] transition-all flex flex-col justify-between h-full min-w-0 text-[#19384a]">
