@@ -9,6 +9,8 @@ import {
   ArrowRight,
   Compass,
   Home,
+  Route,
+  Navigation,
 } from 'lucide-react';
 import type { ValbrumeBuilding, ValbrumeZone } from '../../types/valbrumeMap';
 import { isSafeImageUrl, isSafeLinkUrl } from '../../utils/valbrumeMapGeometry';
@@ -21,12 +23,14 @@ export interface ValbrumePlaceDrawerProps {
   isMyHome?: boolean;
   myHomeAddress?: string;
   adminAssignSlot?: React.ReactNode;
+  onSetAsRouteOrigin?: () => void;
+  onSetAsRouteDestination?: () => void;
   onClose: () => void;
   onNavigateInternal?: (path: string) => void;
 }
 
 const CATEGORY_LABELS: Record<string, string> = {
-  landmark: 'Bâtiment remarquable',
+  landmark: 'Lieu public',
   commerce: 'Commerce du village',
   habitation: 'Habitation',
   reserved: 'Bâtiment du village',
@@ -44,17 +48,21 @@ export const ValbrumePlaceDrawer: React.FC<ValbrumePlaceDrawerProps> = ({
   isMyHome = false,
   myHomeAddress,
   adminAssignSlot,
+  onSetAsRouteOrigin,
+  onSetAsRouteDestination,
   onClose,
   onNavigateInternal,
 }) => {
   if (!building && !zone) return null;
 
-  const title = building ? building.name : zone?.name || '';
+  const title = isMyHome ? 'Ma maison' : building ? building.name : zone?.name || '';
   const categoryKey = building ? building.category : zone?.kind || 'landmark';
-  const categoryLabel = CATEGORY_LABELS[categoryKey] || 'Lieu de Valbrume';
+  const categoryLabel = isMyHome
+    ? 'Mon adresse à Valbrume'
+    : CATEGORY_LABELS[categoryKey] || 'Lieu de Valbrume';
   const details = building ? building.details : zone?.details;
   const mapNumber = building?.mapNumber;
-  const address = details?.address?.trim() || '';
+  const address = (isMyHome && myHomeAddress?.trim()) || details?.address?.trim() || '';
   const residentialAddresses =
     building?.residentialAddresses && building.residentialAddresses.length > 0
       ? building.residentialAddresses
@@ -272,6 +280,32 @@ export const ValbrumePlaceDrawer: React.FC<ValbrumePlaceDrawerProps> = ({
               <ExternalLink className="w-4 h-4" />
             )}
           </a>
+        )}
+
+        {/* Quick Walking Route Actions */}
+        {(onSetAsRouteOrigin || onSetAsRouteDestination) && (
+          <div className="pt-1 flex items-center gap-2">
+            {onSetAsRouteOrigin && (
+              <button
+                type="button"
+                onClick={onSetAsRouteOrigin}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-[#C5DDD4] bg-[#EEF6F3] hover:bg-[#DDEEE7] text-xs font-bold text-[#21463A] transition-colors cursor-pointer"
+              >
+                <Route className="w-3.5 h-3.5" />
+                <span>Partir d’ici</span>
+              </button>
+            )}
+            {onSetAsRouteDestination && (
+              <button
+                type="button"
+                onClick={onSetAsRouteDestination}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-[#EBC7CC] bg-[#FDF2F4] hover:bg-[#FAE4E8] text-xs font-bold text-[#B82E3D] transition-colors cursor-pointer"
+              >
+                <Navigation className="w-3.5 h-3.5" />
+                <span>Aller ici</span>
+              </button>
+            )}
+          </div>
         )}
       </div>
     </aside>

@@ -21,6 +21,7 @@ import {
   isValbrumeHabitationUsed,
   maskProvisionalBuildingAsHabitation,
 } from '../../utils/valbrumeMapGeometry';
+import { buildSvgRoutePath, type ValbrumeRouteResult } from '../../utils/valbrumeRouting';
 
 export type ValbrumeHabitationOverlayMode = 'off' | 'used' | 'free' | 'both';
 
@@ -61,10 +62,18 @@ export interface ValbrumeMapSvgProps {
   isAdminHabitationInteractive?: boolean;
   /** Subscriber-only: highlight the logged-in user's assigned fictional home */
   myHomeBuildingId?: string | null;
+  /** Optional walking itinerary overlay (excluded from print/PDF exports) */
+  activeRoute?: ValbrumeRouteResult | null;
+  /** Optional single endpoint pins displayed before both A and B are chosen */
+  routeOriginPoint?: ValbrumePoint | null;
+  routeDestinationPoint?: ValbrumePoint | null;
+  /** Active map-picking mode for selecting departure (A) or arrival (B) directly on the map */
+  routePickMode?: 'origin' | 'destination' | null;
   /** Draft points while drawing a new street or zone */
   drawingPoints?: ValbrumePoint[];
   onSelectBuilding?: (building: ValbrumeBuilding) => void;
   onSelectZone?: (zone: ValbrumeZone) => void;
+  onPickRoutePoint?: (pt: ValbrumePoint) => void;
   onSelectEntity?: (entity: ValbrumeSelectedEntity) => void;
   onCanvasClick?: (pt: ValbrumePoint) => void;
   onUpdateBuilding?: (id: string, patch: Partial<ValbrumeBuilding>) => void;
@@ -125,9 +134,14 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
   assignedBuildingIds,
   isAdminHabitationInteractive = false,
   myHomeBuildingId = null,
+  activeRoute = null,
+  routeOriginPoint = null,
+  routeDestinationPoint = null,
+  routePickMode = null,
   drawingPoints = [],
   onSelectBuilding,
   onSelectZone,
+  onPickRoutePoint,
   onSelectEntity,
   onCanvasClick,
   onUpdateBuilding,
@@ -841,6 +855,12 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
       onPointerMove={handleSvgPointerMove}
       onPointerUp={handleSvgPointerUp}
       onPointerLeave={handleSvgPointerUp}
+      onClick={(e) => {
+        if (!editMode && routePickMode && onPickRoutePoint) {
+          const pt = clientToSvgPoint(e.clientX, e.clientY);
+          if (pt) onPickRoutePoint(pt);
+        }
+      }}
     >
       <defs>
         {/* Subtle stone paving pattern for public squares */}
@@ -899,7 +919,11 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
         height={vh}
         fill={mapData.meta.backgroundColor || VALBRUME_PALETTE.creamGround}
         onClick={handleBackgroundClick}
-        className={editMode && activeTool !== 'select' ? 'cursor-crosshair' : undefined}
+        className={
+          (editMode && activeTool !== 'select') || (!editMode && routePickMode)
+            ? 'cursor-crosshair'
+            : undefined
+        }
       />
 
       {/* CLIPPED MAP INTERIOR (Everything inside the municipal frame border — zero overflow!) */}
@@ -970,7 +994,9 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
           const centroid = getPolygonCentroid(z.points);
           const lx = z.labelX ?? centroid.x;
           const ly = z.labelY ?? centroid.y;
-          const clickable = editMode ? activeTool === 'select' : Boolean(z.isClickable);
+          const clickable = editMode
+            ? activeTool === 'select'
+            : Boolean(z.isClickable || (routePickMode && z.kind === 'square'));
 
           const baseZoneOpacity = z.isHidden || z.isProvisional ? 0.45 : 1;
           const isSpecialZone = z.kind === 'playground' || z.kind === 'cemetery';
@@ -988,7 +1014,7 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
               data-print-exclude={z.isHidden || z.isProvisional ? 'true' : undefined}
               opacity={zoneOpacity}
               style={{ transition: 'opacity 180ms ease' }}
-              className={clickable ? 'cursor-pointer' : undefined}
+              className={!editMode && routePickMode ? 'cursor-crosshair' : clickable ? 'cursor-pointer' : undefined}
               onClick={(e) => {
                 if (editMode && activeTool !== 'select') {
                   const pt = clientToSvgPoint(e.clientX, e.clientY);
@@ -998,7 +1024,10 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
                 if (editMode) {
                   e.stopPropagation();
                   onSelectEntity?.({ type: 'zone', id: z.id });
-                } else if (z.isClickable) {
+                } else if (routePickMode && z.kind === 'square') {
+                  e.stopPropagation();
+                  onSelectZone?.(z);
+                } else if (!routePickMode && z.isClickable) {
                   e.stopPropagation();
                   onSelectZone?.(z);
                 }
@@ -1214,14 +1243,16 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
           const centroid = getPolygonCentroid(z.points);
           const lx = z.labelX ?? centroid.x;
           const ly = z.labelY ?? centroid.y;
-          const clickable = editMode ? activeTool === 'select' : Boolean(z.isClickable);
+          const clickable = editMode
+            ? activeTool === 'select'
+            : Boolean(z.isClickable || routePickMode);
 
           return (
             <g
               key={z.id}
               data-print-exclude={z.isHidden || z.isProvisional ? 'true' : undefined}
               opacity={z.isHidden || z.isProvisional ? 0.45 : 1}
-              className={clickable ? 'cursor-pointer' : undefined}
+              className={!editMode && routePickMode ? 'cursor-crosshair' : clickable ? 'cursor-pointer' : undefined}
               onClick={(e) => {
                 if (editMode && activeTool !== 'select') {
                   const pt = clientToSvgPoint(e.clientX, e.clientY);
@@ -1231,7 +1262,7 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
                 if (editMode) {
                   e.stopPropagation();
                   onSelectEntity?.({ type: 'zone', id: z.id });
-                } else if (z.isClickable) {
+                } else if (z.isClickable || routePickMode) {
                   e.stopPropagation();
                   onSelectZone?.(z);
                 }
@@ -1309,6 +1340,30 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
         })}
       </g>
 
+      {/* 4C. ACTIVE WALKING ROUTE PATH (Under buildings/pins, excluded from print) */}
+      {!editMode && activeRoute && activeRoute.points.length >= 2 && (
+        <g data-print-exclude="true" pointerEvents="none">
+          <path
+            d={buildSvgRoutePath(activeRoute.points)}
+            fill="none"
+            stroke="#FFFDF8"
+            strokeWidth="8.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeOpacity="0.92"
+          />
+          <path
+            d={buildSvgRoutePath(activeRoute.points)}
+            fill="none"
+            stroke="#21463A"
+            strokeWidth="4.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeDasharray="9 6"
+          />
+        </g>
+      )}
+
       {/* 5. DECORATIONS (Fountain, Trees, Groves, Benches, Hedges) */}
       <g>{visibleDecorations.map((d) => renderDecoration(d))}</g>
 
@@ -1352,10 +1407,15 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
               : b.strokeColor || (b.isLandmark ? VALBRUME_PALETTE.burgundyStroke : VALBRUME_PALETTE.terracottaStroke);
 
           const adminCanClickHab = isAdminHabitationInteractive && isHab;
+          const isNonPublic = Boolean(b.isHidden || b.isProvisional);
+          const isRoutePickable = Boolean(!editMode && routePickMode && !isNonPublic);
           const clickable = editMode
             ? activeTool === 'select'
-            : b.isClickable || isMyHome || adminCanClickHab || (hasHabOverlay && isHab && habOverlayMatch);
-          const isNonPublic = Boolean(b.isHidden || b.isProvisional);
+            : b.isClickable ||
+              isMyHome ||
+              adminCanClickHab ||
+              isRoutePickable ||
+              (hasHabOverlay && isHab && habOverlayMatch);
           const labelLines = (b.mapLabel || b.name || '').split('\n').filter(Boolean);
 
           const handlePointerDown = (e: React.PointerEvent) => {
@@ -1380,6 +1440,7 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
               b.isClickable ||
               isMyHome ||
               adminCanClickHab ||
+              isRoutePickable ||
               (hasHabOverlay && isHab && habOverlayMatch)
             ) {
               e.stopPropagation();
@@ -1410,9 +1471,11 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
               className={
                 editMode && activeTool === 'select'
                   ? 'cursor-move'
-                  : clickable
-                    ? 'cursor-pointer'
-                    : undefined
+                  : !editMode && routePickMode
+                    ? 'cursor-crosshair'
+                    : clickable
+                      ? 'cursor-pointer'
+                      : undefined
               }
               onPointerDown={handlePointerDown}
               onClick={handleClick}
@@ -1438,15 +1501,19 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
                       ? '#DC2626'
                       : isSelected
                         ? '#2563EB'
-                        : isMyHome
-                          ? '#C99A3B'
-                          : isHighlighted
-                            ? '#D97706'
-                            : isHovered && clickable
-                              ? '#2E2620'
-                              : hasHabOverlay && isHab && habOverlayMatch
-                                ? habOverlayStroke
-                                : b.strokeColor || (b.isLandmark ? VALBRUME_PALETTE.burgundyStroke : VALBRUME_PALETTE.terracottaStroke)
+                        : isHovered && isRoutePickable
+                          ? routePickMode === 'destination'
+                            ? '#B82E3D'
+                            : '#21463A'
+                          : isMyHome
+                            ? '#C99A3B'
+                            : isHighlighted
+                              ? '#D97706'
+                              : isHovered && clickable
+                                ? '#2E2620'
+                                : hasHabOverlay && isHab && habOverlayMatch
+                                  ? habOverlayStroke
+                                  : b.strokeColor || (b.isLandmark ? VALBRUME_PALETTE.burgundyStroke : VALBRUME_PALETTE.terracottaStroke)
                   }
                   strokeWidth={
                     hasAuditIssue
@@ -1616,6 +1683,72 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
           );
         })}
       </g>
+
+      {/* 6B. ACTIVE WALKING ROUTE START (A) & END (B) MARKERS (Excluded from print) */}
+      {!editMode && (activeRoute || routeOriginPoint || routeDestinationPoint) && (
+        <g data-print-exclude="true" pointerEvents="none">
+          {(() => {
+            const start =
+              activeRoute && activeRoute.points.length >= 2
+                ? activeRoute.points[0]
+                : routeOriginPoint;
+            const end =
+              activeRoute && activeRoute.points.length >= 2
+                ? activeRoute.points[activeRoute.points.length - 1]
+                : routeDestinationPoint;
+            return (
+              <>
+                {start && (
+                  <g transform={`translate(${start.x}, ${start.y})`}>
+                    <circle cx="0" cy="0" r="12" fill="#21463A" fillOpacity="0.2" />
+                    <circle
+                      cx="0"
+                      cy="0"
+                      r="8.5"
+                      fill="#21463A"
+                      stroke="#FFFDF8"
+                      strokeWidth="2.4"
+                    />
+                    <text
+                      x="0"
+                      y="3.4"
+                      textAnchor="middle"
+                      fontSize="9.5"
+                      fontWeight="800"
+                      fill="#FFFFFF"
+                    >
+                      A
+                    </text>
+                  </g>
+                )}
+                {end && (
+                  <g transform={`translate(${end.x}, ${end.y})`}>
+                    <circle cx="0" cy="0" r="13" fill="#B82E3D" fillOpacity="0.22" />
+                    <circle
+                      cx="0"
+                      cy="0"
+                      r="9"
+                      fill="#B82E3D"
+                      stroke="#FFFDF8"
+                      strokeWidth="2.4"
+                    />
+                    <text
+                      x="0"
+                      y="3.4"
+                      textAnchor="middle"
+                      fontSize="9.5"
+                      fontWeight="800"
+                      fill="#FFFFFF"
+                    >
+                      B
+                    </text>
+                  </g>
+                )}
+              </>
+            );
+          })()}
+        </g>
+      )}
 
       {/* 7. DISTRICT & EDITORIAL LABELS */}
       <g>

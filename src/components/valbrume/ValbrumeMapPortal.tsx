@@ -77,6 +77,15 @@ import { ValbrumeCanvasTool, ValbrumeMapSvg } from './ValbrumeMapSvg';
 import { ValbrumePlaceDrawer } from './ValbrumePlaceDrawer';
 import { ValbrumeMapEditorPanel } from './ValbrumeMapEditorPanel';
 import { ValbrumeHabitationAssignCard } from './ValbrumeHabitationAssignCard';
+import { ValbrumeRoutePanel, type ValbrumeRouteRole } from './ValbrumeRoutePanel';
+import {
+  buildValbrumeRouteOptions,
+  computeValbrumeRoute,
+  describeMapPointAsRouteOption,
+  makeRouteOptionFromBuilding,
+  makeRouteOptionFromZone,
+  type ValbrumeRouteOption,
+} from '../../utils/valbrumeRouting';
 
 export interface ValbrumeMapPortalProps {
   currentUserEmail?: string | null;
@@ -182,6 +191,12 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [dismissedAnnouncementKey, setDismissedAnnouncementKey] = useState<string | null>(null);
+  const [routePanelOpen, setRoutePanelOpen] = useState(false);
+  const [routeOriginKey, setRouteOriginKey] = useState('');
+  const [routeDestinationKey, setRouteDestinationKey] = useState('');
+  const [routePickMode, setRoutePickMode] = useState<ValbrumeRouteRole | null>(null);
+  const [routeCustomPoints, setRouteCustomPoints] = useState<Record<string, ValbrumeRouteOption>>({});
+  const didPanDragRef = useRef(false);
 
   // Pan & Zoom Viewport state
   const [zoom, setZoom] = useState(1);
@@ -611,6 +626,30 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
     return set;
   }, [auditIssues]);
 
+  const normalizedUserEmail = (currentUserEmail || auth.currentUser?.email || '').trim().toLowerCase();
+  const currentUserUid = auth.currentUser?.uid || '';
+
+  const myAssignedSubscription = useMemo(() => {
+    if (!normalizedUserEmail && !currentUserUid) return null;
+    const matching = subscriptions.filter((sub) => {
+      if (!sub.valbrumeBuildingId) return false;
+      const subEmail = (sub.customerEmail || sub.customer?.email || '').trim().toLowerCase();
+      return (
+        (normalizedUserEmail && subEmail === normalizedUserEmail) ||
+        (currentUserUid && sub.customerUid === currentUserUid)
+      );
+    });
+    if (matching.length === 0) return null;
+    const rank = (s: ShopSubscription) =>
+      s.status === 'active' ? 0 : s.status === 'paused' ? 1 : s.status === 'past_due' ? 2 : 3;
+    return [...matching].sort((a, b) => rank(a) - rank(b) || (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+  }, [subscriptions, normalizedUserEmail, currentUserUid]);
+
+  const myHomeBuildingId =
+    myAssignedSubscription?.valbrumeBuildingId && !isEditingCanvas
+      ? myAssignedSubscription.valbrumeBuildingId
+      : null;
+
   // Search index built strictly from currently visible map elements (never exposes hidden/provisional places publicly)
   const searchResults = useMemo<SearchHit[]>(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -687,8 +726,35 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
       }
     }
 
+    // Prioritize subscriber's own assigned house when searching "ma maison" or their address
+    if (!isEditingCanvas && myHomeBuildingId) {
+      const myHomeBldg = renderedMap.buildings.find((b) => b.id === myHomeBuildingId);
+      if (myHomeBldg) {
+        const myAddr =
+          myAssignedSubscription?.valbrumeAddress ||
+          myHomeBldg.details.address ||
+          (myHomeBldg.residentialAddresses && myHomeBldg.residentialAddresses[0]) ||
+          'Mon adresse à Valbrume';
+        const homeHaystack = `ma maison chez moi mon adresse ${myAddr}`.toLowerCase();
+        if (homeHaystack.includes(q)) {
+          const existingIdx = hits.findIndex(
+            (h) => h.entityType === 'building' && h.id === myHomeBldg.id
+          );
+          if (existingIdx !== -1) hits.splice(existingIdx, 1);
+          hits.unshift({
+            id: myHomeBldg.id,
+            entityType: 'building',
+            title: 'Ma maison',
+            subtitle: myAddr,
+            x: myHomeBldg.x,
+            y: myHomeBldg.y,
+          });
+        }
+      }
+    }
+
     return hits.slice(0, 10);
-  }, [renderedMap, searchQuery, isEditingCanvas, canManageAdminHabitations]);
+  }, [renderedMap, searchQuery, isEditingCanvas, canManageAdminHabitations, myHomeBuildingId, myAssignedSubscription]);
 
   const highlightedIds = useMemo(() => {
     const set = new Set<string>();
@@ -710,30 +776,6 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
 
   const effectiveAdminHabOverlay: 'off' | 'used' | 'free' | 'both' =
     canManageAdminHabitations ? adminHabOverlay : 'off';
-
-  const normalizedUserEmail = (currentUserEmail || auth.currentUser?.email || '').trim().toLowerCase();
-  const currentUserUid = auth.currentUser?.uid || '';
-
-  const myAssignedSubscription = useMemo(() => {
-    if (!normalizedUserEmail && !currentUserUid) return null;
-    const matching = subscriptions.filter((sub) => {
-      if (!sub.valbrumeBuildingId) return false;
-      const subEmail = (sub.customerEmail || sub.customer?.email || '').trim().toLowerCase();
-      return (
-        (normalizedUserEmail && subEmail === normalizedUserEmail) ||
-        (currentUserUid && sub.customerUid === currentUserUid)
-      );
-    });
-    if (matching.length === 0) return null;
-    const rank = (s: ShopSubscription) =>
-      s.status === 'active' ? 0 : s.status === 'paused' ? 1 : s.status === 'past_due' ? 2 : 3;
-    return [...matching].sort((a, b) => rank(a) - rank(b) || (b.updatedAt || 0) - (a.updatedAt || 0))[0];
-  }, [subscriptions, normalizedUserEmail, currentUserUid]);
-
-  const myHomeBuildingId =
-    myAssignedSubscription?.valbrumeBuildingId && !isEditingCanvas
-      ? myAssignedSubscription.valbrumeBuildingId
-      : null;
 
   const assignedByBuildingId = useMemo(() => {
     const map = new Map<string, ShopSubscription>();
@@ -792,6 +834,119 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
       myAssignedSubscription?.valbrumeBuildingId &&
       activeBuilding.id === myAssignedSubscription.valbrumeBuildingId
   );
+
+  const routeExtraBuildings = useMemo(() => {
+    const list: Array<ValbrumeBuilding | null | undefined> = [];
+    if (activeBuilding) list.push(activeBuilding);
+    for (const k of [routeOriginKey, routeDestinationKey]) {
+      if (k.startsWith('bldg:')) {
+        const id = k.slice(5);
+        list.push(renderedMap.buildings.find((b) => b.id === id));
+      }
+    }
+    return list;
+  }, [activeBuilding, routeOriginKey, routeDestinationKey, renderedMap.buildings]);
+
+  const routeExtraOptions = useMemo(
+    () =>
+      [routeOriginKey, routeDestinationKey]
+        .filter((k) => k.startsWith('pt:') && routeCustomPoints[k])
+        .map((k) => routeCustomPoints[k]),
+    [routeOriginKey, routeDestinationKey, routeCustomPoints]
+  );
+
+  const routeOptions = useMemo(
+    () =>
+      buildValbrumeRouteOptions(renderedMap, {
+        myHomeBuildingId: myAssignedSubscription?.valbrumeBuildingId || null,
+        myHomeAddress: myAssignedSubscription?.valbrumeAddress,
+        extraBuildings: routeExtraBuildings,
+        extraOptions: routeExtraOptions,
+      }),
+    [renderedMap, myAssignedSubscription, routeExtraBuildings, routeExtraOptions]
+  );
+
+  const routeOriginOption = useMemo(
+    () => (routeOriginKey ? routeOptions.find((o) => o.key === routeOriginKey) || null : null),
+    [routeOptions, routeOriginKey]
+  );
+
+  const routeDestinationOption = useMemo(
+    () =>
+      routeDestinationKey ? routeOptions.find((o) => o.key === routeDestinationKey) || null : null,
+    [routeOptions, routeDestinationKey]
+  );
+
+  const activeRoute = useMemo(() => {
+    if (isEditingCanvas || !routeOriginOption || !routeDestinationOption) return null;
+    if (routeOriginOption.key === routeDestinationOption.key) return null;
+    return computeValbrumeRoute(renderedMap, routeOriginOption, routeDestinationOption);
+  }, [isEditingCanvas, renderedMap, routeOriginOption, routeDestinationOption]);
+
+  const focusOnRoute = (routeToFocus = activeRoute) => {
+    if (!routeToFocus) return;
+    const { minX, minY, maxX, maxY } = routeToFocus.bounds;
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+    const spanX = Math.max(120, maxX - minX + 120);
+    const spanY = Math.max(120, maxY - minY + 120);
+    const vw = renderedMap.meta.viewBoxWidth || 1200;
+    const vh = renderedMap.meta.viewBoxHeight || 848;
+    const fitZoom = Math.min(2.4, Math.max(1.05, Math.min(vw / spanX, vh / spanY) * 0.9));
+    focusOnMapCoords(cx, cy, Math.round(fitZoom * 100) / 100);
+  };
+
+  const applyRouteOptionForRole = (role: ValbrumeRouteRole, option: ValbrumeRouteOption) => {
+    if (option.entityType === 'point') {
+      setRouteCustomPoints((prev) => ({ ...prev, [option.key]: option }));
+    }
+    const nextOrigin = role === 'origin' ? option : routeOriginOption;
+    const nextDest = role === 'destination' ? option : routeDestinationOption;
+    if (role === 'origin') setRouteOriginKey(option.key);
+    else setRouteDestinationKey(option.key);
+    setRoutePickMode(null);
+
+    if (nextOrigin && nextDest && nextOrigin.key !== nextDest.key) {
+      const computed = computeValbrumeRoute(renderedMap, nextOrigin, nextDest);
+      if (computed) window.setTimeout(() => focusOnRoute(computed), 40);
+    } else {
+      window.setTimeout(() => focusOnMapCoords(option.x, option.y, Math.max(zoom, 1.55)), 40);
+    }
+  };
+
+  const openRouteFromActiveEntity = (role: 'origin' | 'destination') => {
+    const key = activeBuilding
+      ? `bldg:${activeBuilding.id}`
+      : activeZone
+        ? `zone:${activeZone.id}`
+        : '';
+    if (!key) return;
+    setRoutePanelOpen(true);
+    setRoutePickMode(null);
+    setActiveBuilding(null);
+    setActiveZone(null);
+    if (role === 'origin') {
+      setRouteOriginKey(key);
+      if (routeDestinationKey === key) setRouteDestinationKey('');
+    } else {
+      setRouteDestinationKey(key);
+      if (routeOriginKey === key) setRouteOriginKey('');
+    }
+  };
+
+  const hasActiveRouteSelection = Boolean(
+    routeOriginKey || routeDestinationKey || routePickMode
+  );
+
+  const cancelItinerary = (closePanel = false) => {
+    const hadSelection = Boolean(routeOriginKey || routeDestinationKey || activeRoute);
+    setRouteOriginKey('');
+    setRouteDestinationKey('');
+    setRouteCustomPoints({});
+    setRoutePickMode(null);
+    if (closePanel) setRoutePanelOpen(false);
+    if (hadSelection) resetView();
+  };
 
   const applyAnonymousAddressToDraft = async (buildingId: string, newAddr: string) => {
     const target = draftMap.buildings.find((b) => b.id === buildingId);
@@ -915,6 +1070,8 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
     if (!bid) return;
     const b = renderedMap.buildings.find((item) => item.id === bid);
     if (!b) return;
+    setRoutePanelOpen(false);
+    setRoutePickMode(null);
     setActiveZone(null);
     setActiveBuilding(b);
     focusOnMapCoords(b.x, b.y, 1.85);
@@ -1001,6 +1158,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
     if (target && target.closest('button, input, a')) return;
     if (isEditingCanvas && target && target.tagName !== 'rect' && target.tagName !== 'svg') return;
 
+    didPanDragRef.current = false;
     setIsPanning(true);
     panOriginRef.current = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y };
   };
@@ -1009,6 +1167,9 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
     if (!isPanning || !panOriginRef.current) return;
     const dx = e.clientX - panOriginRef.current.x;
     const dy = e.clientY - panOriginRef.current.y;
+    if (Math.hypot(dx, dy) > 6) {
+      didPanDragRef.current = true;
+    }
     setPan({
       x: panOriginRef.current.panX + dx,
       y: panOriginRef.current.panY + dy,
@@ -1537,7 +1698,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                 )}
               </div>
               <p className="text-xs text-[#5C534A] truncate">
-                {renderedMap.meta.subtitle} · Clique sur les bâtiments remarquables pour ouvrir leur fiche
+                {renderedMap.meta.subtitle} · Clique sur les lieux publics et commerces pour ouvrir leur fiche
               </p>
             </div>
           </div>
@@ -1727,6 +1888,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                     setDrawingPoints([]);
                     setActiveBuilding(null);
                     setActiveZone(null);
+                    setRoutePickMode(null);
                   }}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
                     editMode
@@ -1887,28 +2049,40 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-4 sm:py-5 flex flex-col lg:flex-row gap-4 items-start">
         {/* Interactive Vector Map Stage */}
         <section className="flex-1 w-full min-w-0 flex flex-col gap-3">
-          {/* Optional Municipal Announcement Card for a New Building */}
+          {/* Optional Municipal Announcement Card + Prominent Walking Itinerary Card on same row */}
           {(() => {
             const ann = renderedMap.meta.announcement;
-            if (!ann || !ann.enabled || (!ann.title?.trim() && !ann.message?.trim())) return null;
-            const annKey = `${ann.title}|${ann.dateLabel || ''}|${ann.mapNumber || ''}|${ann.address || ''}|${ann.message || ''}`;
-            if (dismissedAnnouncementKey === annKey && !isEditingCanvas && !pageDirectEdit) return null;
+            const hasAnnContent = Boolean(
+              ann && ann.enabled && (ann.title?.trim() || ann.message?.trim())
+            );
+            const annKey = ann
+              ? `${ann.title}|${ann.dateLabel || ''}|${ann.mapNumber || ''}|${ann.address || ''}|${ann.message || ''}`
+              : '';
+            const showAnnouncement = Boolean(
+              hasAnnContent &&
+                (dismissedAnnouncementKey !== annKey || isEditingCanvas || pageDirectEdit)
+            );
+            const showItineraryCard = !isEditingCanvas;
 
-            const linkedBuilding = ann.buildingId
-              ? renderedMap.buildings.find(
-                  (b) => b.id === ann.buildingId && !b.isHidden && !b.isProvisional
-                ) || null
-              : null;
+            if (!showAnnouncement && !showItineraryCard) return null;
 
-            const rawDateValue =
-              ann.dateLabel?.trim() ||
-              linkedBuilding?.details.editionNote?.trim() ||
-              (renderedMap.publishedAt || renderedMap.updatedAt
-                ? new Date(renderedMap.publishedAt || renderedMap.updatedAt).toLocaleDateString(
-                    'fr-FR',
-                    { day: 'numeric', month: 'long', year: 'numeric' }
-                  )
-                : '');
+            const linkedBuilding =
+              showAnnouncement && ann?.buildingId
+                ? renderedMap.buildings.find(
+                    (b) => b.id === ann.buildingId && !b.isHidden && !b.isProvisional
+                  ) || null
+                : null;
+
+            const rawDateValue = showAnnouncement && ann
+              ? ann.dateLabel?.trim() ||
+                linkedBuilding?.details.editionNote?.trim() ||
+                (renderedMap.publishedAt || renderedMap.updatedAt
+                  ? new Date(renderedMap.publishedAt || renderedMap.updatedAt).toLocaleDateString(
+                      'fr-FR',
+                      { day: 'numeric', month: 'long', year: 'numeric' }
+                    )
+                  : '')
+              : '';
 
             const formattedArrivalDate = rawDateValue
               ? /^(arriv[ée]|ouvert|depuis|le |en |édition|edition)/i.test(rawDateValue)
@@ -1917,124 +2091,220 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
               : '';
 
             return (
-              <div className="bg-white/95 border border-[#C99A3B]/50 border-l-4 border-l-[#B82E3D] rounded-2xl px-4 py-3 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
-                    <span className="inline-flex items-center gap-1 font-extrabold uppercase tracking-[0.12em] text-[#B82E3D]">
-                      <Megaphone className="w-3.5 h-3.5 shrink-0" />
-                      {pageDirectEdit ? (
-                        <DirectText
-                          editing
-                          value={ann.badgeLabel || 'Nouveau à Valbrume'}
-                          onChange={(v) => updateDirectAnnouncement({ badgeLabel: v })}
-                          as="span"
-                          inputClassName="!w-auto min-w-[140px]"
-                        />
-                      ) : (
-                        ann.badgeLabel || 'Nouveau à Valbrume'
-                      )}
-                    </span>
-
-                    {ann.mapNumber && (
-                      <span className="inline-flex items-center gap-1 font-bold text-[#21463A]">
-                        <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-[#21463A] text-[#F3D27A] text-[9.5px] font-extrabold">
-                          {ann.mapNumber}
+              <div className="flex flex-col lg:flex-row lg:items-stretch gap-3">
+                {showAnnouncement && ann && (
+                  <div className="flex-1 min-w-0 bg-white/95 border border-[#C99A3B]/50 border-l-4 border-l-[#B82E3D] rounded-2xl px-4 py-3 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+                        <span className="inline-flex items-center gap-1 font-extrabold uppercase tracking-[0.12em] text-[#B82E3D]">
+                          <Megaphone className="w-3.5 h-3.5 shrink-0" />
+                          {pageDirectEdit ? (
+                            <DirectText
+                              editing
+                              value={ann.badgeLabel || 'Nouveau à Valbrume'}
+                              onChange={(v) => updateDirectAnnouncement({ badgeLabel: v })}
+                              as="span"
+                              inputClassName="!w-auto min-w-[140px]"
+                            />
+                          ) : (
+                            ann.badgeLabel || 'Nouveau à Valbrume'
+                          )}
                         </span>
-                        <span>Repère n° {ann.mapNumber}</span>
-                      </span>
-                    )}
 
-                    {(formattedArrivalDate || pageDirectEdit) && (
-                      <span className="inline-flex items-center gap-1 font-semibold text-[#1D3B31]">
-                        <Calendar className="w-3.5 h-3.5 text-[#B82E3D] shrink-0" />
-                        {pageDirectEdit ? (
-                          <DirectText
-                            editing
-                            value={ann.dateLabel || rawDateValue}
-                            onChange={(v) => updateDirectAnnouncement({ dateLabel: v })}
-                            as="span"
-                            placeholder="Date d’arrivée (ex: 15 mars 2026)"
-                            inputClassName="!w-auto min-w-[170px]"
-                          />
-                        ) : (
-                          <span>{formattedArrivalDate}</span>
+                        {ann.mapNumber && (
+                          <span className="inline-flex items-center gap-1 font-bold text-[#21463A]">
+                            <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-[#21463A] text-[#F3D27A] text-[9.5px] font-extrabold">
+                              {ann.mapNumber}
+                            </span>
+                            <span>Repère n° {ann.mapNumber}</span>
+                          </span>
                         )}
-                      </span>
-                    )}
 
-                    {(ann.address || pageDirectEdit) && (
-                      <span className="inline-flex items-center gap-1 font-semibold text-[#5C534A]">
-                        <MapPin className="w-3.5 h-3.5 text-[#21463A] shrink-0" />
-                        {pageDirectEdit ? (
-                          <DirectText
-                            editing
-                            value={ann.address || ''}
-                            onChange={(v) => updateDirectAnnouncement({ address: v })}
-                            as="span"
-                            placeholder="Adresse du lieu…"
-                            inputClassName="!w-auto min-w-[160px]"
-                          />
-                        ) : (
-                          <span>{ann.address}</span>
+                        {(formattedArrivalDate || pageDirectEdit) && (
+                          <span className="inline-flex items-center gap-1 font-semibold text-[#1D3B31]">
+                            <Calendar className="w-3.5 h-3.5 text-[#B82E3D] shrink-0" />
+                            {pageDirectEdit ? (
+                              <DirectText
+                                editing
+                                value={ann.dateLabel || rawDateValue}
+                                onChange={(v) => updateDirectAnnouncement({ dateLabel: v })}
+                                as="span"
+                                placeholder="Date d’arrivée (ex: 15 mars 2026)"
+                                inputClassName="!w-auto min-w-[170px]"
+                              />
+                            ) : (
+                              <span>{formattedArrivalDate}</span>
+                            )}
+                          </span>
                         )}
-                      </span>
-                    )}
-                  </div>
 
-                  {(ann.title || pageDirectEdit) && (
-                    <div style={{ fontFamily: "'Fraunces', Georgia, serif" }}>
-                      <DirectText
-                        editing={pageDirectEdit}
-                        value={ann.title}
-                        onChange={(v) => updateDirectAnnouncement({ title: v })}
-                        as="h2"
-                        placeholder="Titre de l’annonce…"
-                        className="text-sm sm:text-[15px] font-extrabold text-[#1D3B31] leading-snug"
-                      />
+                        {(ann.address || pageDirectEdit) && (
+                          <span className="inline-flex items-center gap-1 font-semibold text-[#5C534A]">
+                            <MapPin className="w-3.5 h-3.5 text-[#21463A] shrink-0" />
+                            {pageDirectEdit ? (
+                              <DirectText
+                                editing
+                                value={ann.address || ''}
+                                onChange={(v) => updateDirectAnnouncement({ address: v })}
+                                as="span"
+                                placeholder="Adresse du lieu…"
+                                inputClassName="!w-auto min-w-[160px]"
+                              />
+                            ) : (
+                              <span>{ann.address}</span>
+                            )}
+                          </span>
+                        )}
+                      </div>
+
+                      {(ann.title || pageDirectEdit) && (
+                        <div style={{ fontFamily: "'Fraunces', Georgia, serif" }}>
+                          <DirectText
+                            editing={pageDirectEdit}
+                            value={ann.title}
+                            onChange={(v) => updateDirectAnnouncement({ title: v })}
+                            as="h2"
+                            placeholder="Titre de l’annonce…"
+                            className="text-sm sm:text-[15px] font-extrabold text-[#1D3B31] leading-snug"
+                          />
+                        </div>
+                      )}
+
+                      {(ann.message || pageDirectEdit) && (
+                        <DirectText
+                          editing={pageDirectEdit}
+                          value={ann.message || ''}
+                          onChange={(v) => updateDirectAnnouncement({ message: v })}
+                          as="p"
+                          multiline
+                          placeholder="Ajouter un petit mot sur ce nouveau lieu (facultatif)…"
+                          className="text-xs text-[#554E47] leading-relaxed whitespace-pre-line"
+                        />
+                      )}
                     </div>
-                  )}
 
-                  {(ann.message || pageDirectEdit) && (
-                    <DirectText
-                      editing={pageDirectEdit}
-                      value={ann.message || ''}
-                      onChange={(v) => updateDirectAnnouncement({ message: v })}
-                      as="p"
-                      multiline
-                      placeholder="Ajouter un petit mot sur ce nouveau lieu (facultatif)…"
-                      className="text-xs text-[#554E47] leading-relaxed whitespace-pre-line"
-                    />
-                  )}
-                </div>
+                    <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
+                      {linkedBuilding && !pageDirectEdit && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveZone(null);
+                            setActiveBuilding(linkedBuilding);
+                            focusOnMapCoords(linkedBuilding.x, linkedBuilding.y, 1.75);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#21463A] hover:bg-[#19362C] text-white text-xs font-bold transition-colors cursor-pointer"
+                        >
+                          <MapPin className="w-3.5 h-3.5 text-[#F3D27A]" />
+                          <span>Voir sur le plan</span>
+                        </button>
+                      )}
 
-                <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
-                  {linkedBuilding && !pageDirectEdit && (
+                      {!isEditingCanvas && !pageDirectEdit && (
+                        <button
+                          type="button"
+                          onClick={() => setDismissedAnnouncementKey(annKey)}
+                          className="p-1.5 rounded-lg text-[#6B6259] hover:bg-[#EEF6F3] hover:text-[#1D3B31] transition-colors cursor-pointer"
+                          title="Fermer l’annonce"
+                          aria-label="Fermer l’annonce"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {showItineraryCard && (
+                  <div
+                    className={`shrink-0 ${
+                      showAnnouncement
+                        ? hasActiveRouteSelection
+                          ? 'lg:w-[330px]'
+                          : 'lg:w-[270px]'
+                        : 'w-full'
+                    } rounded-2xl border shadow-xs flex items-center gap-2 pr-2.5 transition-colors ${
+                      routePanelOpen || hasActiveRouteSelection
+                        ? 'bg-[#B82E3D] border-[#8E1F2C] text-white'
+                        : 'bg-[#21463A] border-[#C99A3B]/65 text-white'
+                    }`}
+                  >
                     <button
                       type="button"
                       onClick={() => {
-                        setActiveZone(null);
-                        setActiveBuilding(linkedBuilding);
-                        focusOnMapCoords(linkedBuilding.x, linkedBuilding.y, 1.75);
+                        setRoutePanelOpen((prev) => {
+                          const next = !prev;
+                          if (next) {
+                            setActiveBuilding(null);
+                            setActiveZone(null);
+                          } else {
+                            setRoutePickMode(null);
+                          }
+                          return next;
+                        });
                       }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#21463A] hover:bg-[#19362C] text-white text-xs font-bold transition-colors cursor-pointer"
+                      className={`flex-1 min-w-0 pl-4 py-3 ${
+                        hasActiveRouteSelection ? 'pr-1' : 'pr-1.5'
+                      } rounded-l-2xl flex items-center justify-between gap-2.5 text-left transition-colors cursor-pointer ${
+                        routePanelOpen || hasActiveRouteSelection
+                          ? 'hover:bg-[#9C2331]'
+                          : 'hover:bg-[#19362C]'
+                      }`}
                     >
-                      <MapPin className="w-3.5 h-3.5 text-[#F3D27A]" />
-                      <span>Voir sur le plan</span>
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span
+                          className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                            routePanelOpen || hasActiveRouteSelection
+                              ? 'bg-white/20 text-[#FFF4D6]'
+                              : 'bg-[#F3D27A]/20 text-[#F3D27A]'
+                          }`}
+                        >
+                          <Route className="w-5 h-5" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-[#F3D27A]">
+                            Itinéraire à pied
+                          </div>
+                          <div className="text-xs font-semibold text-white/95 truncate">
+                            {activeRoute
+                              ? `${
+                                  activeRoute.distanceMeters >= 1000
+                                    ? `${(activeRoute.distanceMeters / 1000)
+                                        .toFixed(2)
+                                        .replace('.', ',')} km`
+                                    : `${activeRoute.distanceMeters} m`
+                                } · ~${activeRoute.walkingMinutes} min`
+                              : routeOriginKey || routeDestinationKey
+                                ? 'Trajet en cours…'
+                                : 'Calculer un trajet'}
+                          </div>
+                        </div>
+                      </div>
+                      {!hasActiveRouteSelection && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/15 text-[11px] font-bold text-white shrink-0">
+                          <span>{routePanelOpen ? 'Fermer' : 'Ouvrir'}</span>
+                          <ArrowRight
+                            className={`w-3.5 h-3.5 transition-transform ${
+                              routePanelOpen ? 'rotate-90' : ''
+                            }`}
+                          />
+                        </span>
+                      )}
                     </button>
-                  )}
 
-                  {!isEditingCanvas && !pageDirectEdit && (
-                    <button
-                      type="button"
-                      onClick={() => setDismissedAnnouncementKey(annKey)}
-                      className="p-1.5 rounded-lg text-[#6B6259] hover:bg-[#EEF6F3] hover:text-[#1D3B31] transition-colors cursor-pointer"
-                      title="Fermer l’annonce"
-                      aria-label="Fermer l’annonce"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
+                    {hasActiveRouteSelection && (
+                      <button
+                        type="button"
+                        onClick={() => cancelItinerary(true)}
+                        title="Annuler et effacer l’itinéraire"
+                        aria-label="Annuler et effacer l’itinéraire"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white text-[#8E1F2C] hover:bg-[#FFF4D6] text-[11px] font-extrabold shadow-xs transition-colors cursor-pointer shrink-0"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                        <span>Annuler</span>
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })()}
@@ -2053,7 +2323,11 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                 ? 'fixed inset-0 z-[90] w-screen h-screen rounded-none border-0 bg-[#EFE8D8] p-2 sm:p-5'
                 : 'relative w-full aspect-[1200/848] min-h-[340px] sm:min-h-[480px] max-h-[78vh] rounded-2xl border-2 border-[#C99A3B]/50 bg-[#F6F1E5] shadow-md'
             } overflow-hidden touch-none ${
-              isPanning ? 'cursor-grabbing' : isEditingCanvas && activeTool !== 'select' ? 'cursor-crosshair' : 'cursor-grab'
+              isPanning
+                ? 'cursor-grabbing'
+                : (isEditingCanvas && activeTool !== 'select') || (!isEditingCanvas && routePickMode)
+                  ? 'cursor-crosshair'
+                  : 'cursor-grab'
             }`}
           >
             {isLoading && (
@@ -2145,6 +2419,60 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
               </div>
             )}
 
+            {!isEditingCanvas && !routePickMode && (activeRoute || routeOriginOption || routeDestinationOption) && (
+              <div
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => e.stopPropagation()}
+                className="absolute top-3 left-1/2 -translate-x-1/2 z-30 max-w-[92%] px-3 py-1.5 rounded-xl bg-white/95 backdrop-blur-xs border border-[#C99A3B]/60 shadow-md text-xs font-bold flex items-center gap-2 text-[#1D3B31]"
+              >
+                <Route className="w-3.5 h-3.5 text-[#B82E3D] shrink-0" />
+                <span className="truncate">
+                  {activeRoute
+                    ? `${
+                        activeRoute.distanceMeters >= 1000
+                          ? `${(activeRoute.distanceMeters / 1000).toFixed(2).replace('.', ',')} km`
+                          : `${activeRoute.distanceMeters} m`
+                      } · ~${activeRoute.walkingMinutes} min`
+                    : 'Itinéraire en cours'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => cancelItinerary(true)}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#B82E3D] hover:bg-[#9C2331] text-white text-[11px] font-bold cursor-pointer shrink-0 transition-colors"
+                >
+                  <X className="w-3 h-3" />
+                  <span>Annuler l’itinéraire</span>
+                </button>
+              </div>
+            )}
+
+            {!isEditingCanvas && routePickMode && (
+              <div
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => e.stopPropagation()}
+                className={`absolute top-3 left-1/2 -translate-x-1/2 z-30 max-w-[92%] px-3.5 py-2 rounded-xl border shadow-lg text-xs font-bold flex items-center gap-2.5 text-white ${
+                  routePickMode === 'origin'
+                    ? 'bg-[#21463A] border-[#C99A3B]/70'
+                    : 'bg-[#B82E3D] border-[#F3D27A]/70'
+                }`}
+              >
+                <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-white/20 text-[10px] font-extrabold shrink-0">
+                  {routePickMode === 'origin' ? 'A' : 'B'}
+                </span>
+                <span>
+                  Clique sur une maison, un lieu ou une rue pour définir{' '}
+                  {routePickMode === 'origin' ? 'le départ' : 'l’arrivée'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setRoutePickMode(null)}
+                  className="ml-1 px-2 py-0.5 rounded-lg bg-white/20 hover:bg-white/30 text-[11px] font-bold cursor-pointer shrink-0"
+                >
+                  Annuler
+                </button>
+              </div>
+            )}
+
             <div
               className="w-full h-full flex items-center justify-center transition-transform duration-100 ease-out origin-center"
               style={{
@@ -2163,14 +2491,50 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                 assignedBuildingIds={canManageAdminHabitations ? assignedBuildingIds : undefined}
                 isAdminHabitationInteractive={canManageAdminHabitations && !isEditingCanvas}
                 myHomeBuildingId={myHomeBuildingId}
+                activeRoute={activeRoute}
+                routeOriginPoint={
+                  routeOriginOption ? { x: routeOriginOption.x, y: routeOriginOption.y } : null
+                }
+                routeDestinationPoint={
+                  routeDestinationOption
+                    ? { x: routeDestinationOption.x, y: routeDestinationOption.y }
+                    : null
+                }
+                routePickMode={!isEditingCanvas ? routePickMode : null}
                 drawingPoints={drawingPoints}
                 onSelectBuilding={(b) => {
+                  if (didPanDragRef.current) return;
+                  if (!isEditingCanvas && routePickMode) {
+                    const isMyHome = Boolean(
+                      myAssignedSubscription?.valbrumeBuildingId &&
+                        b.id === myAssignedSubscription.valbrumeBuildingId
+                    );
+                    applyRouteOptionForRole(
+                      routePickMode,
+                      makeRouteOptionFromBuilding(b, isMyHome, myAssignedSubscription?.valbrumeAddress)
+                    );
+                    return;
+                  }
+                  setRoutePanelOpen(false);
                   setActiveZone(null);
                   setActiveBuilding(b);
                 }}
                 onSelectZone={(z) => {
+                  if (didPanDragRef.current) return;
+                  if (!isEditingCanvas && routePickMode) {
+                    applyRouteOptionForRole(routePickMode, makeRouteOptionFromZone(z));
+                    return;
+                  }
+                  setRoutePanelOpen(false);
                   setActiveBuilding(null);
                   setActiveZone(z);
+                }}
+                onPickRoutePoint={(pt) => {
+                  if (didPanDragRef.current || isEditingCanvas || !routePickMode) return;
+                  applyRouteOptionForRole(
+                    routePickMode,
+                    describeMapPointAsRouteOption(renderedMap, pt)
+                  );
                 }}
                 onSelectEntity={handleSelectEntity}
                 onCanvasClick={handleCanvasClickInEditor}
@@ -2398,13 +2762,28 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
             <div className="bg-white/95 border border-[#C99A3B]/45 rounded-2xl px-4 py-3.5 shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
                 <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#21463A]">
-                  Lieux remarquables à explorer
+                  Lieux publics et commerces à explorer
                 </span>
                 <span className="text-[11px] text-[#5C534A]">
                   Clique sur un lieu pour le situer sur le plan
                 </span>
               </div>
               <div className="flex flex-wrap gap-1.5">
+                {myHomeBuildingId && (
+                  <button
+                    type="button"
+                    onClick={focusOnMyHome}
+                    title={myAssignedSubscription?.valbrumeAddress || 'Situer ma maison à Valbrume'}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
+                      activeBuildingIsMyHome
+                        ? 'bg-[#B82E3D] text-white border-[#8E1F2C]'
+                        : 'bg-[#FDF4F5] text-[#8E1F2C] border-[#E7C0C5] hover:bg-[#FCE8EB]'
+                    }`}
+                  >
+                    <Home className="w-3.5 h-3.5 shrink-0" />
+                    <span>Ma maison</span>
+                  </button>
+                )}
                 {notableLandmarks.map((b) => {
                   const isCurrent = activeBuilding?.id === b.id;
                   return (
@@ -2603,6 +2982,56 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
             onExportJson={() => exportValbrumeMapJson(draftMap)}
             onImportJsonFile={handleImportJsonFile}
           />
+        ) : routePanelOpen ? (
+          <div className="w-full lg:w-[360px] shrink-0">
+            <ValbrumeRoutePanel
+              mapData={renderedMap}
+              options={routeOptions}
+              originKey={routeOriginKey}
+              destinationKey={routeDestinationKey}
+              route={activeRoute}
+              myHomeBuildingId={myAssignedSubscription?.valbrumeBuildingId || null}
+              myHomeAddress={myAssignedSubscription?.valbrumeAddress}
+              pickMode={routePickMode}
+              onStartPickMode={(role) => setRoutePickMode(role)}
+              onCancelPickMode={() => setRoutePickMode(null)}
+              onSelectCustomOption={(role, opt) => applyRouteOptionForRole(role, opt)}
+              onChangeOrigin={(key) => {
+                setRouteOriginKey(key);
+                setRoutePickMode(null);
+                if (key && routeDestinationKey && key !== routeDestinationKey) {
+                  const orig = routeOptions.find((o) => o.key === key);
+                  const dest = routeOptions.find((o) => o.key === routeDestinationKey);
+                  if (orig && dest) {
+                    const computed = computeValbrumeRoute(renderedMap, orig, dest);
+                    if (computed) window.setTimeout(() => focusOnRoute(computed), 40);
+                  }
+                }
+              }}
+              onChangeDestination={(key) => {
+                setRouteDestinationKey(key);
+                setRoutePickMode(null);
+                if (routeOriginKey && key && routeOriginKey !== key) {
+                  const orig = routeOptions.find((o) => o.key === routeOriginKey);
+                  const dest = routeOptions.find((o) => o.key === key);
+                  if (orig && dest) {
+                    const computed = computeValbrumeRoute(renderedMap, orig, dest);
+                    if (computed) window.setTimeout(() => focusOnRoute(computed), 40);
+                  }
+                }
+              }}
+              onSwap={() => {
+                const prevO = routeOriginKey;
+                const prevD = routeDestinationKey;
+                setRouteOriginKey(prevD);
+                setRouteDestinationKey(prevO);
+                setRoutePickMode(null);
+              }}
+              onClear={() => cancelItinerary(false)}
+              onFocusRoute={() => focusOnRoute(activeRoute)}
+              onClose={() => cancelItinerary(true)}
+            />
+          </div>
         ) : (
           (activeBuilding || activeZone) && (
             <div className="w-full lg:w-[360px] shrink-0">
@@ -2611,6 +3040,8 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                 zone={activeZone}
                 isMyHome={activeBuildingIsMyHome}
                 myHomeAddress={activeBuildingIsMyHome ? myAssignedSubscription?.valbrumeAddress : undefined}
+                onSetAsRouteOrigin={() => openRouteFromActiveEntity('origin')}
+                onSetAsRouteDestination={() => openRouteFromActiveEntity('destination')}
                 adminAssignSlot={
                   canManageAdminHabitations &&
                   activeBuilding?.category === 'habitation' &&
