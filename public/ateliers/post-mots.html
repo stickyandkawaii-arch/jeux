@@ -16,6 +16,7 @@ function mix(a){for(let i=a.length-1;i;i--){let j=rand(i+1);[a[i],a[j]]=[a[j],a[
 function save(){mem[key]=s;try{localStorage.setItem(key,JSON.stringify(s));localStorage.setItem('vbp.sel.'+g,JSON.stringify([l,t]))}catch{$('save').textContent='Sauvegarde temporaire dans cet onglet.'}}
 function say(x){$('status').textContent=x}
 function load(k,level,topic,fresh=false){
+ if(typeof clearArm==='function')clearArm()
  g=k
  if(level==null){let v;try{v=JSON.parse(localStorage.getItem('vbp.sel.'+g))}catch{}[level,topic]=v||[0,0]}
  l=level;t=topic;d=data[t];key='vbp.jeux.1.'+[g,l,t].join('.');s=mem[key]
@@ -173,11 +174,55 @@ function mystery(){
  }
  if(end){say((ok?'Bravo ! ':'Le mot était '+v+'. ')+(s.turn===4?'Score final : '+(s.score+Number(ok))+' / 5.':''));$('advance').onclick=()=>{if(s.turn===4){renew();return}s.turn++;s.hints=0;s.score+=Number(ok);s.letters='';say('');mystery();save()}}
 }
-function guess(c){if(!c||s.letters.includes(c)||$('hint').disabled)return;s.letters+=c;mystery();save()}
+let arm=null,armTimer=null
+function isFinished(){
+ if(!s)return false
+ if(!g)return Object.keys(s.answers).length===d.boards[l].length
+ if(g===1)return !!s.puzzle&&s.found.length===Object.keys(s.puzzle.paths).length
+ let v=s.batch?.[s.turn];if(!v)return false
+ let cap=[9,7,6,5][l],left=cap-Math.max(0,(s.hints||0)-1)-[...s.letters].filter(x=>!v.includes(x)).length,ok=[...v].every(c=>s.letters.includes(c))
+ return s.turn===4&&(ok||left<=0)
+}
+function hasNoProgress(){
+ if(!s)return true
+ if(!g)return !Object.keys(s.answers).length&&!Object.keys(s.cells||{}).length&&!Object.keys(s.drafts||{}).length
+ if(g===1)return !s.found.length
+ return !s.turn&&!s.letters&&!s.score&&!(s.hints||0)
+}
+function clearArm(){
+ clearTimeout(armTimer);arm=null;armTimer=null
+ if($('restart')){$('restart').textContent='Recommencer';$('restart').style.cssText=''}
+ if($('next')){$('next').textContent=g?'Nouvelle partie →':'Grille suivante →';$('next').style.cssText=''}
+}
+function confirmAction(id,label,text,run){
+ if(arm===id){clearArm();run();return}
+ clearArm();arm=id
+ $(id).textContent=label
+ $(id).style.cssText='background:#b84953;border-color:#b84953;color:#fff'
+ say(text)
+ armTimer=setTimeout(()=>{clearArm();if(!isFinished())say('')},4000)
+}
+$('options').addEventListener('click',clearArm,true)
+$('options').addEventListener('change',clearArm,true)
+$('games').addEventListener('click',clearArm,true)
+$('grid').addEventListener('click',clearArm,true)
+$('grid').addEventListener('pointerdown',clearArm,true)
+$('side').addEventListener('click',clearArm,true)
+$('hint').addEventListener('click',clearArm,true)
+function guess(c){if(!c||s.letters.includes(c)||$('hint').disabled)return;clearArm();s.letters+=c;mystery();save()}
 document.onkeydown=e=>{if(g===2&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&/^[a-z]$/i.test(e.key))guess(e.key.toUpperCase())}
 function renew(){s={answers:{},found:[],turn:0,letters:'',score:0,round:s.round+1};save();load(g,l,t)}
-$('restart').onclick=()=>{if(confirm('Recommencer cette partie ?')){s.answers={};s.cells={};s.drafts={};s.selected=0;s.hints=0;s.found=[];s.turn=0;s.score=0;s.letters='';save();load(g,l,t)}}
-$('next').onclick=()=>{if(!g)load(g,l,(t+1)%4);else if((g===1?s.found.length===Object.keys(s.puzzle.paths).length:false)||confirm('Commencer une nouvelle partie ?'))renew()}
+$('restart').onclick=()=>{
+ const doRestart=()=>{clearArm();s.answers={};s.cells={};s.drafts={};s.selected=0;s.hints=0;s.found=[];s.turn=0;s.score=0;s.letters='';save();load(g,l,t)}
+ if(isFinished()||hasNoProgress()){doRestart();return}
+ confirmAction('restart','Confirmer ?','Clique encore sur « Confirmer ? » pour recommencer cette partie.',doRestart)
+}
+$('next').onclick=()=>{
+ if(!g){clearArm();load(g,l,(t+1)%4);return}
+ const doNext=()=>{clearArm();renew()}
+ if(isFinished()||hasNoProgress()){doNext();return}
+ confirmAction('next','Confirmer ?','Clique encore sur « Confirmer ? » pour commencer une nouvelle partie.',doNext)
+}
 load(g)
 </script></html>
 

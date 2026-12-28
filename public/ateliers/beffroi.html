@@ -94,6 +94,7 @@ function restore(){
 function msg(t){$('msg').textContent=t}
 function replay(){a=b.a.slice();for(const i of s.moves)a=game.move(a,i,b)}
 function load(i,l,next=false){
+ if(typeof clearArm==='function')clearArm()
  clearInterval(timer);timer=null;frame=0;index=i
  if(l==null){try{l=Number(localStorage.getItem('valbrume.niveau.'+index))}catch{l=0}}
  lv=[0,1,2,3].includes(l)?l:0
@@ -136,15 +137,32 @@ function pick(e){
  let i=Number(g.dataset.i);move(i)
  if(e.type==='keydown')$('board').querySelector('[data-i="'+i+'"]')?.focus()
 }
-$('board').onclick=pick
-$('board').onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();pick(e)}}
+let arm=null,armTimer=null
+function clearArm(){clearTimeout(armTimer);arm=null;armTimer=null;if($('fresh')){$('fresh').textContent='Nouvelle partie';$('fresh').style.cssText=''}}
+function confirmAction(id,label,text,run){
+ if(arm===id){clearArm();run();return}
+ clearArm();arm=id
+ $(id).textContent=label
+ $(id).style.cssText='background:#b84953;border-color:#b84953;color:#fff'
+ msg(text)
+ armTimer=setTimeout(()=>{clearArm();if(!s?.won)msg('')},4000)
+}
+$('board').onclick=e=>{clearArm();pick(e)}
+$('board').onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();clearArm();pick(e)}}
+$('level').addEventListener('click',clearArm,true)
+$('games').addEventListener('click',clearArm,true)
 $('pad').innerHTML=['↑','→','↓','←'].map((x,i)=>'<button aria-label="'+['Haut','Droite','Bas','Gauche'][i]+'" onclick="move('+i+')">'+x+'</button>').join('')
-document.onkeydown=e=>{let i=['ArrowUp','ArrowRight','ArrowDown','ArrowLeft'].indexOf(e.key);if(index===2&&i>=0){e.preventDefault();move(i)}}
-$('undo').onclick=()=>{s.moves.pop();frame=0;replay();msg('');persistAndDraw()}
-$('reset').onclick=()=>{clearInterval(timer);timer=null;s.moves=[];s.won=false;save();load(index,lv)}
-$('fresh').onclick=()=>{if(!s.moves.length||confirm('Remplacer cette partie par une nouvelle grille ?'))load(index,lv,true)}
-$('more').onclick=()=>load(index,lv,true)
+document.onkeydown=e=>{let i=['ArrowUp','ArrowRight','ArrowDown','ArrowLeft'].indexOf(e.key);if(index===2&&i>=0){e.preventDefault();clearArm();move(i)}}
+$('undo').onclick=()=>{clearArm();s.moves.pop();frame=0;replay();msg('');persistAndDraw()}
+$('reset').onclick=()=>{clearArm();clearInterval(timer);timer=null;s.moves=[];s.won=false;save();load(index,lv)}
+$('fresh').onclick=()=>{
+ const doFresh=()=>{clearArm();load(index,lv,true)}
+ if(s.won||!s.moves.length){doFresh();return}
+ confirmAction('fresh','Confirmer ?','Clique encore sur « Confirmer ? » pour remplacer cette partie.',doFresh)
+}
+$('more').onclick=()=>{clearArm();load(index,lv,true)}
 $('hint').onclick=()=>{
+ clearArm()
  if(!index){let p=game.solve(a);msg(game.tip(p[0]));return}
  if(index===1){let i=a.findIndex((v,j)=>v!==b.sol.includes(j));msg(game.win(a,b)?'Lance les trains !':game.tip(i));return}
  let t=b.a.slice()
@@ -155,6 +173,7 @@ $('hint').onclick=()=>{
  msg('Tu as quitté le parcours guidé. Annule des pas pour le retrouver ou poursuis ta propre solution.')
 }
 $('run').onclick=()=>{
+ clearArm()
  if(timer||s.won)return
  let r=game.route(a,b);frame=0;msg('Départ !')
  timer=setInterval(()=>{

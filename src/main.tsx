@@ -8,6 +8,7 @@ import '@fontsource/jetbrains-mono/500.css';
 import '@fontsource/jetbrains-mono/700.css';
 import App from './App.tsx';
 import { CookieConsentBanner } from './components/CookieConsentBanner';
+import { MailClubDeadlinePopup } from './components/MailClubDeadlinePopup';
 import { consumeEarlyBootData } from './utils/fastBootstrapAndPreload';
 import { isRecoverableRuntimeMismatchError, trySingleChunkRecoveryReload } from './utils/lazyWithRetry';
 import './index.css';
@@ -217,6 +218,7 @@ if (typeof window !== 'undefined' && window.location.pathname.startsWith('/__/au
                 <App />
               </Suspense>
               <CookieConsentBanner />
+              <MailClubDeadlinePopup />
             </AppErrorBoundary>
           </StrictMode>,
         );

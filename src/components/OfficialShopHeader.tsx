@@ -390,7 +390,7 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
           handleGoMailClub();
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
-        className={`group relative block w-full overflow-hidden py-2.5 px-4 text-white transition-all cursor-pointer border-b ${
+        className={`group relative block w-full overflow-hidden py-3 sm:py-3.5 px-4 text-white transition-all cursor-pointer border-b ${
           siteTheme === 'noel'
             ? 'bg-gradient-to-r from-[#142D24] via-[#1F4A3C] to-[#142D24] hover:via-[#255747] border-[#D8B25D]/60'
             : siteTheme === 'hiver'
@@ -419,12 +419,12 @@ export const OfficialShopHeader: React.FC<OfficialShopHeaderProps> = ({
           <circle cx="910" cy="12" r="1.2" fill="#FFF4CF" opacity="0.45" />
         </svg>
 
-        <div className="relative z-10 max-w-7xl mx-auto flex items-center justify-center gap-2 sm:gap-2.5 text-center text-xs sm:text-[13px] font-semibold tracking-wide">
-          <Mail className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#FBE192] shrink-0" />
+        <div className="relative z-10 max-w-7xl mx-auto flex items-center justify-center gap-2.5 sm:gap-3 text-center text-sm sm:text-base font-semibold tracking-wide">
+          <Mail className="w-4 h-4 sm:w-5 sm:h-5 text-[#FBE192] shrink-0" />
           <span className="leading-snug text-[#FFFDF8]">{bannerText}</span>
-          <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#FBE192] pl-1.5 border-l border-white/20 shrink-0">
+          <span className="hidden sm:inline-flex items-center gap-1.5 text-xs sm:text-[13px] font-bold uppercase tracking-wider text-[#FBE192] pl-2.5 sm:pl-3 border-l border-white/25 shrink-0">
             <span>Découvrir</span>
-            <ArrowRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
+            <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5" />
           </span>
         </div>
       </a>

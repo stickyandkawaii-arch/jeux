@@ -16,6 +16,7 @@ import {
   KeyRound,
   FileText,
   Trophy,
+  Gamepad2,
 } from 'lucide-react';
 import { getGameCategory, getGameShortUrl } from '../utils/categoriesAndUrls';
 import { isStaticLocalGame } from '../data/staticGamesRegistry';
@@ -1099,9 +1100,16 @@ export const GameCard: React.FC<GameCardProps> = ({
     return (
       <article className="relative bg-white hover:bg-[#FDFBF7] rounded-[20px] border border-[#A8C1D0] hover:border-[#4E82A6] shadow-[0_3px_12px_rgba(33,67,92,0.08)] hover:shadow-[0_6px_18px_rgba(33,67,92,0.12)] transition-all grid grid-cols-1 lg:grid-cols-12 items-stretch overflow-hidden group font-postal-sans h-full">
         <div
-          aria-hidden="true"
-          className={`lg:col-span-12 h-1.5 ${tokens.ribbonGradientClass}`}
-        />
+          className={`lg:col-span-12 ${tokens.primaryBgClass} text-[#FAF6EE] px-4 py-1.5 flex items-center justify-between gap-2 text-[11px] font-bold`}
+        >
+          <span className="inline-flex items-center gap-1.5 truncate">
+            <Gamepad2 className="w-3.5 h-3.5 shrink-0" style={{ color: tokens.highlightHex }} />
+            <span className="truncate">Jeu</span>
+          </span>
+          <span className="whitespace-nowrap shrink-0" style={{ color: tokens.highlightHex }}>
+            {category}
+          </span>
+        </div>
         <div
           onClick={handleCardClick}
           className="lg:col-span-5 bg-[#F4F9FC] border-b lg:border-b-0 lg:border-r border-[#C4D7E3] px-4 py-3 sm:p-5 lg:p-6 flex flex-col justify-center cursor-pointer"
@@ -1191,11 +1199,16 @@ export const GameCard: React.FC<GameCardProps> = ({
 
   return (
     <article className="relative bg-white hover:bg-[#FDFBF7] rounded-[20px] border border-[#A8C1D0] hover:border-[#4E82A6] shadow-[0_3px_12px_rgba(33,67,92,0.08)] hover:shadow-[0_6px_18px_rgba(33,67,92,0.12)] transition-all flex flex-col justify-between overflow-hidden group font-postal-sans h-full">
-      {/* Top Theme Ribbon */}
-      <div
-        aria-hidden="true"
-        className={`w-full h-1.5 ${tokens.ribbonGradientClass}`}
-      />
+      {/* Top header bar unmistakably identifying this item as a Game */}
+      <div className={`${tokens.primaryBgClass} text-[#FAF6EE] px-4 py-1.5 flex items-center justify-between gap-2 text-[11px] font-bold`}>
+        <span className="inline-flex items-center gap-1.5 truncate">
+          <Gamepad2 className="w-3.5 h-3.5 shrink-0" style={{ color: tokens.highlightHex }} />
+          <span className="truncate">Jeu</span>
+        </span>
+        <span className="whitespace-nowrap shrink-0" style={{ color: tokens.highlightHex }}>
+          {category}
+        </span>
+      </div>
       <div className="p-4 flex-1 flex flex-col">
         {topMetadataRow}
 

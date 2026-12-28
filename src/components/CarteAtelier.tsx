@@ -1,4 +1,6 @@
 import React from 'react';
+import { Gamepad2 } from 'lucide-react';
+import { getThemeUiTokens, useSiteTheme } from '../utils/siteTheme';
 const jeux = {
   "vitraux": [
     "Les vitraux de Valbrume",
@@ -81,8 +83,19 @@ export const CarteAtelier: React.FC<{visuel:keyof typeof jeux;onPlay:()=>void;ad
      : visuel === 'timbres' || visuel === 'cartes' || visuel === 'boutons'
      ? '/apercus/vb-' + visuel + '.svg'
      : '/apercus/' + visuel + '.svg';
+ const siteTheme = useSiteTheme();
+ const tokens = getThemeUiTokens(siteTheme);
  return (
   <article className="group bg-white hover:bg-[#FDFBF7] border border-[#A8C1D0] hover:border-[#4E82A6] rounded-[20px] overflow-hidden shadow-[0_3px_12px_rgba(33,67,92,0.08)] hover:shadow-[0_6px_18px_rgba(33,67,92,0.12)] transition-all flex flex-col justify-between h-full min-w-0 text-[#19384a]">
+   <div className={`${tokens.primaryBgClass} text-[#FAF6EE] px-4 py-1.5 flex items-center justify-between gap-2 text-[11px] font-bold`}>
+    <span className="inline-flex items-center gap-1.5 truncate">
+     <Gamepad2 className="w-3.5 h-3.5 shrink-0" style={{ color: tokens.highlightHex }} />
+     <span className="truncate">Jeu</span>
+    </span>
+    <span className="tabular-nums whitespace-nowrap shrink-0" style={{ color: tokens.highlightHex }}>
+     4 niveaux
+    </span>
+   </div>
    <div className="p-4 flex flex-col gap-3 flex-1">
     <div className="relative overflow-hidden rounded-xl border border-[#C6D8E3] bg-[#F4F9FC]">
      {visuel === 'reserve' ? (
@@ -105,8 +118,7 @@ export const CarteAtelier: React.FC<{visuel:keyof typeof jeux;onPlay:()=>void;ad
       <span className="text-[#287462]">Gratuit</span>
      </div>
      <h3
-      style={{fontFamily:'Lora, Georgia, serif'}}
-      className="font-bold text-[19px] leading-[1.25] text-[#19384a] m-0"
+      className="font-editorial not-italic font-semibold text-lg leading-snug text-[#19384a] m-0"
      >
       {titre}
      </h3>

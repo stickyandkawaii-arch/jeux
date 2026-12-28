@@ -207,3 +207,74 @@ export function getCalaisChristmasMarketBannerState(
     headline: `Retrouve-moi ce week-end des 19 & 20 décembre à Calais Cœur de Vie pour le ${marketKind}`,
   };
 }
+
+export interface MailClubDeadlineAlert {
+  active: boolean;
+  year: number;
+  month: number;
+  lastDay: number;
+  daysRemaining: number; // Inclusive of today: 5..1 during the last 5 days of the month
+  monthKey: string; // YYYY-MM
+  clubLabel: string; // e.g. "Club de Janvier"
+  deadlineDateLabel: string; // e.g. "31 décembre"
+  deadlineShort: string; // e.g. "31-12"
+}
+
+const MONTH_PREFIXES = [
+  'de Janvier',
+  'de Février',
+  'de Mars',
+  "d'Avril",
+  'de Mai',
+  'de Juin',
+  'de Juillet',
+  "d'Août",
+  'de Septembre',
+  "d'Octobre",
+  'de Novembre',
+  'de Décembre',
+];
+
+const MONTH_NAMES_LOWER = [
+  'janvier',
+  'février',
+  'mars',
+  'avril',
+  'mai',
+  'juin',
+  'juillet',
+  'août',
+  'septembre',
+  'octobre',
+  'novembre',
+  'décembre',
+];
+
+/**
+ * Triggers every month during the last 5 calendar days (Europe/Paris time),
+ * inclusive of the last day of the month (e.g. 27–31 for a 31-day month,
+ * 26–30 for a 30-day month, 24–28 or 25–29 in February).
+ */
+export function getMailClubDeadlineAlert(
+  nowMs: number = Date.now()
+): MailClubDeadlineAlert {
+  const { year, month, day } = getParisDateParts(nowMs);
+  const monthIndex = month - 1;
+  const lastDay = new Date(year, month, 0).getDate();
+  const daysRemaining = lastDay - day + 1;
+  const nextMonthIndex = (monthIndex + 1) % 12;
+  const monthNum = String(month).padStart(2, '0');
+  const lastDayStr = String(lastDay).padStart(2, '0');
+
+  return {
+    active: daysRemaining >= 1 && daysRemaining <= 5,
+    year,
+    month,
+    lastDay,
+    daysRemaining,
+    monthKey: `${year}-${monthNum}`,
+    clubLabel: `Club ${MONTH_PREFIXES[nextMonthIndex]}`,
+    deadlineDateLabel: `${lastDay} ${MONTH_NAMES_LOWER[monthIndex]}`,
+    deadlineShort: `${lastDayStr}-${monthNum}`,
+  };
+}
