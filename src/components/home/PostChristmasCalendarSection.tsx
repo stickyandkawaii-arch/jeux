@@ -593,35 +593,25 @@ export const PostChristmasCalendarSection: React.FC<
       >
         {/* Editorial Header */}
         <div
-          className={`flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#D4E0DC]/70 ${
+          className={`flex flex-col gap-3.5 border-b border-[#D4E0DC]/70 ${
             compact ? 'pb-3.5' : 'pb-5'
           }`}
         >
-          <div className="space-y-1.5 max-w-2xl min-w-0">
-            <h2
-              className={`font-editorial font-bold text-[#21463A] leading-tight text-balance ${
-                compact ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-3xl'
-              }`}
-            >
-              {resolvedConfig.title || DEFAULT_POST_CHRISTMAS_CONFIG.title}
-            </h2>
-            <p className="text-xs sm:text-[13px] font-semibold tracking-wide text-[#B82E3D]">
-              {resolvedConfig.kicker || DEFAULT_POST_CHRISTMAS_CONFIG.kicker}
-            </p>
-            {headerParagraphs.length > 0 && (
-              <div
-                className={`pt-1 space-y-2 text-[#5C534A] leading-relaxed ${
-                  compact ? 'text-xs sm:text-[13px]' : 'text-[13px] sm:text-sm'
+          <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+            <div className="space-y-1 flex-1 min-w-0">
+              <h2
+                className={`font-editorial font-bold text-[#21463A] leading-tight text-balance ${
+                  compact ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-3xl'
                 }`}
               >
-                {headerParagraphs.map((paragraph, idx) => (
-                  <p key={idx}>{paragraph}</p>
-                ))}
-              </div>
-            )}
-          </div>
+                {resolvedConfig.title || DEFAULT_POST_CHRISTMAS_CONFIG.title}
+              </h2>
+              <p className="text-xs sm:text-[13px] font-semibold tracking-wide text-[#B82E3D]">
+                {resolvedConfig.kicker || DEFAULT_POST_CHRISTMAS_CONFIG.kicker}
+              </p>
+            </div>
 
-          <div className="flex flex-col items-stretch sm:items-end gap-2 shrink-0">
+            <div className="flex flex-col items-stretch lg:items-end gap-2 shrink-0">
             {/* Counter "Cachets retrouvés" + Button "Ma collection de cachets" */}
             <div className="flex flex-wrap items-center gap-2.5">
               <div className={compact ? 'w-36 sm:w-40 space-y-1' : 'w-44 sm:w-48 space-y-1.5'}>
@@ -736,7 +726,18 @@ export const PostChristmasCalendarSection: React.FC<
                 )}
               </div>
             )}
+            </div>
           </div>
+
+          {headerParagraphs.length > 0 && (
+            <p
+              className={`w-full text-[#5C534A] leading-normal ${
+                compact ? 'text-xs sm:text-[13px]' : 'text-[13px] sm:text-sm'
+              }`}
+            >
+              {headerParagraphs.join(' ')}
+            </p>
+          )}
         </div>
 
         {/* Gentle Patience / Info Message */}
