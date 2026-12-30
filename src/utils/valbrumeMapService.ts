@@ -11,6 +11,7 @@ import { DEFAULT_VALBRUME_MAP } from '../data/defaultValbrumeMap';
 import type { ValbrumeMapAdminPayload, ValbrumeMapData } from '../types/valbrumeMap';
 import { sanitizeValbrumeMapData, stripHiddenValbrumeEntities } from './valbrumeMapGeometry';
 import { isAdminEmail } from './categoriesAndUrls';
+import type { ValbrumeRouteResult } from './valbrumeRouting';
 
 const COLLECTION = 'valbrume_map';
 const LOCAL_CACHE_KEY = 'sk_valbrume_map_live_cache_v4';
@@ -563,9 +564,15 @@ function namespaceSvgIds(svgEl: SVGSVGElement, prefix: string): void {
   });
 }
 
-function prepareCleanPrintableSvgClone(svgElement: SVGSVGElement): SVGSVGElement {
+function prepareCleanPrintableSvgClone(
+  svgElement: SVGSVGElement,
+  options?: { includeRouteOverlay?: boolean }
+): SVGSVGElement {
   const clone = svgElement.cloneNode(true) as SVGSVGElement;
-  clone.querySelectorAll('[data-print-exclude="true"]').forEach((el) => el.remove());
+  const selector = options?.includeRouteOverlay
+    ? '[data-print-exclude="true"]:not([data-route-overlay="true"])'
+    : '[data-print-exclude="true"]';
+  clone.querySelectorAll(selector).forEach((el) => el.remove());
   clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
   clone.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
   clone.removeAttribute('class');
@@ -793,4 +800,398 @@ export function printValbrumeA5Sheet(
   window.print();
   // Safety cleanup for browsers where afterprint does not fire
   window.setTimeout(cleanup, 60_000);
+}
+
+function drawRoundedRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+): void {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + w, y, x + w, y + h, radius);
+  ctx.arcTo(x + w, y + h, x, y + h, radius);
+  ctx.arcTo(x, y + h, x, y, radius);
+  ctx.arcTo(x, y, x + w, y, radius);
+  ctx.closePath();
+}
+
+function wrapCanvasText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines = 2
+): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [''];
+  const lines: string[] = [];
+  let current = words[0];
+
+  for (let i = 1; i < words.length; i += 1) {
+    const candidate = `${current} ${words[i]}`;
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      current = candidate;
+    } else {
+      lines.push(current);
+      current = words[i];
+      if (lines.length === maxLines - 1) {
+        // Append remaining words onto the last allowed line and ellipsize if needed
+        const rest = words.slice(i).join(' ');
+        current = rest;
+        break;
+      }
+    }
+  }
+  lines.push(current);
+
+  // Ellipsize last line if still wider than maxWidth
+  const lastIdx = lines.length - 1;
+  let last = lines[lastIdx];
+  if (ctx.measureText(last).width > maxWidth) {
+    while (last.length > 1 && ctx.measureText(`${last}…`).width > maxWidth) {
+      last = last.slice(0, -1).trimEnd();
+    }
+    lines[lastIdx] = `${last}…`;
+  }
+  return lines;
+}
+
+/**
+ * Generates and downloads a 300-DPI ISO A5 landscape PNG (2480 × 1748 px)
+ * containing the clean vector Valbrume map with the traced route & A/B markers,
+ * distance/duration summary, step-by-step street list, and site copyright.
+ */
+export async function downloadValbrumeItineraryPng(
+  svgElement: SVGSVGElement,
+  route: ValbrumeRouteResult,
+  mapTitle = 'Valbrume'
+): Promise<void> {
+  // Exact ISO A5 landscape at 300 DPI (210mm × 148mm)
+  const CANVAS_W = 2480;
+  const CANVAS_H = 1748;
+  const PAD = 56;
+  const FOOTER_H = 54;
+  const GAP = 42;
+  const SIDEBAR_W = 680;
+
+  const mapAreaX = PAD;
+  const mapAreaY = PAD;
+  const mapAreaW = CANVAS_W - PAD * 2 - GAP - SIDEBAR_W;
+  const mapAreaH = CANVAS_H - PAD - FOOTER_H;
+
+  const sideX = mapAreaX + mapAreaW + GAP;
+  const sideY = PAD;
+  const sideW = SIDEBAR_W;
+  const sideH = mapAreaH;
+
+  const cleanTitle = (mapTitle || 'Valbrume').trim();
+  const formattedDistance =
+    route.distanceMeters >= 1000
+      ? `${(route.distanceMeters / 1000).toFixed(2).replace('.', ',')} km`
+      : `${route.distanceMeters} m`;
+  const formattedDuration = `~${route.walkingMinutes} min`;
+
+  // Prepare clean SVG clone keeping the route overlay and A/B markers
+  const clone = prepareCleanPrintableSvgClone(svgElement, { includeRouteOverlay: true });
+  namespaceSvgIds(clone, 'vroute-png-');
+  await inlineSvgExternalImages(clone);
+
+  const vb = svgElement.viewBox?.baseVal;
+  const srcW = vb && vb.width > 0 ? vb.width : 1200;
+  const srcH = vb && vb.height > 0 ? vb.height : 848;
+  const mapRenderW = 1920;
+  const mapRenderH = Math.round((mapRenderW * srcH) / srcW);
+
+  clone.setAttribute('width', String(mapRenderW));
+  clone.setAttribute('height', String(mapRenderH));
+
+  const serializer = new XMLSerializer();
+  const svgString = `<?xml version="1.0" encoding="UTF-8"?>\n${serializer.serializeToString(clone)}`;
+  const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+  const svgUrl = URL.createObjectURL(svgBlob);
+
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const image = new Image();
+      image.decoding = 'async';
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error('Impossible de générer le rendu PNG du plan.'));
+      image.src = svgUrl;
+    });
+
+    const canvas = document.createElement('canvas');
+    canvas.width = CANVAS_W;
+    canvas.height = CANVAS_H;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Contexte graphique indisponible pour la génération PNG.');
+    }
+
+    const FONT = "'Plus Jakarta Sans', 'Jost', 'Helvetica Neue', Arial, sans-serif";
+
+    // Page background (warm Valbrume cream)
+    ctx.fillStyle = '#F6F1E5';
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+    // Subtle outer hairline border
+    ctx.strokeStyle = 'rgba(201, 154, 59, 0.45)';
+    ctx.lineWidth = 3;
+    drawRoundedRectPath(ctx, 20, 20, CANVAS_W - 40, CANVAS_H - 40, 24);
+    ctx.stroke();
+
+    // Left panel: Map frame
+    drawRoundedRectPath(ctx, mapAreaX, mapAreaY, mapAreaW, mapAreaH, 26);
+    ctx.fillStyle = '#F6F1E5';
+    ctx.fill();
+    ctx.save();
+    drawRoundedRectPath(ctx, mapAreaX, mapAreaY, mapAreaW, mapAreaH, 26);
+    ctx.clip();
+
+    const innerPad = 14;
+    const availW = mapAreaW - innerPad * 2;
+    const availH = mapAreaH - innerPad * 2;
+    const aspect = srcW / srcH;
+    let drawW = availW;
+    let drawH = drawW / aspect;
+    if (drawH > availH) {
+      drawH = availH;
+      drawW = drawH * aspect;
+    }
+    const drawX = mapAreaX + (mapAreaW - drawW) / 2;
+    const drawY = mapAreaY + (mapAreaH - drawH) / 2;
+    ctx.drawImage(img, drawX, drawY, drawW, drawH);
+    ctx.restore();
+
+    drawRoundedRectPath(ctx, mapAreaX, mapAreaY, mapAreaW, mapAreaH, 26);
+    ctx.strokeStyle = '#C99A3B';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    // Right panel: Itinerary sheet card
+    drawRoundedRectPath(ctx, sideX, sideY, sideW, sideH, 26);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(201, 154, 59, 0.65)';
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
+
+    // Sidebar header band
+    ctx.save();
+    drawRoundedRectPath(ctx, sideX, sideY, sideW, sideH, 26);
+    ctx.clip();
+    ctx.fillStyle = '#FAF6EE';
+    ctx.fillRect(sideX, sideY, sideW, 200);
+    ctx.strokeStyle = '#E5DDD0';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(sideX, sideY + 200);
+    ctx.lineTo(sideX + sideW, sideY + 200);
+    ctx.stroke();
+    ctx.restore();
+
+    const sx = sideX + 42;
+    const innerSideW = sideW - 84;
+    let y = sideY + 58;
+
+    // Kicker
+    ctx.fillStyle = '#8C641D';
+    ctx.font = `700 21px ${FONT}`;
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText('ITINÉRAIRE À PIED', sx, y);
+    y += 50;
+
+    // Title
+    ctx.fillStyle = '#1D3B31';
+    ctx.font = `800 38px ${FONT}`;
+    const titleLines = wrapCanvasText(ctx, cleanTitle, innerSideW, 2);
+    titleLines.forEach((line, idx) => {
+      ctx.fillText(line, sx, y + idx * 44);
+    });
+
+    // KPI boxes
+    y = sideY + 236;
+    const kpiGap = 20;
+    const kpiW = (innerSideW - kpiGap) / 2;
+    const kpiH = 104;
+
+    const drawKpi = (bx: number, bg: string, border: string, labelColor: string, label: string, val: string) => {
+      drawRoundedRectPath(ctx, bx, y, kpiW, kpiH, 16);
+      ctx.fillStyle = bg;
+      ctx.fill();
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = labelColor;
+      ctx.font = `700 18px ${FONT}`;
+      ctx.fillText(label, bx + 22, y + 36);
+      ctx.fillStyle = '#1D3B31';
+      ctx.font = `800 34px ${FONT}`;
+      ctx.fillText(val, bx + 22, y + 80);
+    };
+
+    drawKpi(sx, '#EEF6F3', '#C5DDD4', '#21463A', 'DURÉE ESTIMÉE', formattedDuration);
+    drawKpi(sx + kpiW + kpiGap, '#FAF6EE', '#E5DDD0', '#8C641D', 'DISTANCE', formattedDistance);
+    y += kpiH + 34;
+
+    // Endpoints (A & B)
+    const drawEndpoint = (badge: 'A' | 'B', color: string, roleLabel: string, value: string) => {
+      const r = 20;
+      const cx = sx + r;
+      ctx.font = `700 22px ${FONT}`;
+      const textLines = wrapCanvasText(ctx, value, innerSideW - 58, 2);
+      const boxH = Math.max(76, 36 + textLines.length * 28 + 16);
+
+      drawRoundedRectPath(ctx, sx, y, innerSideW, boxH, 16);
+      ctx.fillStyle = badge === 'A' ? '#F3F8F6' : '#FDF4F5';
+      ctx.fill();
+      ctx.strokeStyle = badge === 'A' ? '#C5DDD4' : '#EBC6CA';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(cx, y + boxH / 2, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `800 22px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(badge, cx, y + boxH / 2 + 1);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+
+      ctx.fillStyle = color;
+      ctx.font = `700 17px ${FONT}`;
+      ctx.fillText(roleLabel, sx + 56, y + 28);
+
+      ctx.fillStyle = '#1D3B31';
+      ctx.font = `700 22px ${FONT}`;
+      textLines.forEach((line, idx) => {
+        ctx.fillText(line, sx + 56, y + 57 + idx * 27);
+      });
+
+      y += boxH + 14;
+    };
+
+    drawEndpoint('A', '#21463A', 'DÉPART', route.origin.label);
+    drawEndpoint('B', '#B82E3D', 'ARRIVÉE', route.destination.label);
+    y += 18;
+
+    // Steps heading
+    ctx.fillStyle = '#5C534A';
+    ctx.font = `800 19px ${FONT}`;
+    ctx.fillText('ÉTAPES DU PARCOURS', sx, y + 10);
+    y += 30;
+
+    // Compute available height for step rows
+    const bottomLimit = sideY + sideH - 28;
+    const availStepsH = Math.max(120, bottomLimit - y);
+    const totalSteps = route.steps.length;
+
+    if (totalSteps === 0) {
+      ctx.fillStyle = '#6B6259';
+      ctx.font = `500 21px ${FONT}`;
+      ctx.fillText('Trajet direct entre les deux points.', sx, y + 36);
+    } else {
+      const gapY = 10;
+      const desiredRowH = 54;
+      const maxRowsFit = Math.max(1, Math.floor((availStepsH + gapY) / (desiredRowH + gapY)));
+      const useTwoRowsCompact = totalSteps > maxRowsFit;
+      const rowH = useTwoRowsCompact
+        ? Math.max(36, Math.min(48, Math.floor((availStepsH - gapY * (Math.min(totalSteps, 16) - 1)) / Math.min(totalSteps, 16))))
+        : desiredRowH;
+      const stepFontSize = rowH < 44 ? 18 : 21;
+      const distFontSize = rowH < 44 ? 17 : 20;
+
+      let shownCount = 0;
+      for (let i = 0; i < totalSteps; i += 1) {
+        const remainingH = bottomLimit - y;
+        const needReserveForMore = i < totalSteps - 1 ? 40 : 0;
+        if (remainingH < rowH + needReserveForMore) {
+          const leftCount = totalSteps - shownCount;
+          ctx.fillStyle = '#6B6259';
+          ctx.font = `600 19px ${FONT}`;
+          ctx.fillText(`+ ${leftCount} autre${leftCount > 1 ? 's' : ''} étape${leftCount > 1 ? 's' : ''} sur le plan`, sx + 12, y + 24);
+          break;
+        }
+
+        const step = route.steps[i];
+        const label = step.isConnector ? 'Passage piéton' : step.streetName;
+        const distStr = `${step.distanceMeters} m`;
+
+        drawRoundedRectPath(ctx, sx, y, innerSideW, rowH, 12);
+        ctx.fillStyle = '#FAF9F6';
+        ctx.fill();
+        ctx.strokeStyle = '#EFEAE1';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        ctx.font = `700 ${distFontSize}px ${FONT}`;
+        const distW = ctx.measureText(distStr).width;
+        const maxLabelW = innerSideW - 72 - distW;
+
+        ctx.fillStyle = '#5C534A';
+        ctx.font = `700 ${stepFontSize - 2}px ${FONT}`;
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`${i + 1}.`, sx + 16, y + rowH / 2 + 1);
+
+        ctx.fillStyle = '#2E2620';
+        ctx.font = `600 ${stepFontSize}px ${FONT}`;
+        const [clipped] = wrapCanvasText(ctx, label, maxLabelW, 1);
+        ctx.fillText(clipped, sx + 50, y + rowH / 2 + 1);
+
+        ctx.fillStyle = '#5C534A';
+        ctx.font = `700 ${distFontSize}px ${FONT}`;
+        ctx.textAlign = 'right';
+        ctx.fillText(distStr, sx + innerSideW - 18, y + rowH / 2 + 1);
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+
+        y += rowH + gapY;
+        shownCount += 1;
+      }
+    }
+
+    // Bottom copyright footer with website URL
+    ctx.fillStyle = '#6F6255';
+    ctx.font = `600 22px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(
+      '© Sticky & Kawaii — stickyandkawaii.eu — Tous droits réservés',
+      CANVAS_W / 2,
+      CANVAS_H - FOOTER_H / 2 - 4
+    );
+
+    // Export as PNG and trigger reliable browser download
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (b) => {
+          if (b) resolve(b);
+          else reject(new Error('Échec de la création du fichier PNG.'));
+        },
+        'image/png',
+        1
+      );
+    });
+
+    const downloadUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = downloadUrl;
+    link.download = `itineraire-${sanitizeFilenameSlug(cleanTitle)}-A5.png`;
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    window.setTimeout(() => {
+      if (link.parentNode) link.parentNode.removeChild(link);
+      URL.revokeObjectURL(downloadUrl);
+    }, 2000);
+  } finally {
+    URL.revokeObjectURL(svgUrl);
+  }
 }

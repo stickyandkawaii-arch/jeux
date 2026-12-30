@@ -1340,9 +1340,9 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
         })}
       </g>
 
-      {/* 4C. ACTIVE WALKING ROUTE PATH (Under buildings/pins, excluded from print) */}
+      {/* 4C. ACTIVE WALKING ROUTE PATH (Excluded from blank A5 print, included in itinerary print) */}
       {!editMode && activeRoute && activeRoute.points.length >= 2 && (
-        <g data-print-exclude="true" pointerEvents="none">
+        <g data-print-exclude="true" data-route-overlay="true" pointerEvents="none">
           <path
             d={buildSvgRoutePath(activeRoute.points)}
             fill="none"
@@ -1684,9 +1684,9 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
         })}
       </g>
 
-      {/* 6B. ACTIVE WALKING ROUTE START (A) & END (B) MARKERS (Excluded from print) */}
+      {/* 6B. ACTIVE WALKING ROUTE START (A) & END (B) MARKERS (Excluded from blank A5 print, included in itinerary print) */}
       {!editMode && (activeRoute || routeOriginPoint || routeDestinationPoint) && (
-        <g data-print-exclude="true" pointerEvents="none">
+        <g data-print-exclude="true" data-route-overlay="true" pointerEvents="none">
           {(() => {
             const start =
               activeRoute && activeRoute.points.length >= 2

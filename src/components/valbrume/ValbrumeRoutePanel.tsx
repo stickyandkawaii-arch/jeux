@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   Crosshair,
+  FileDown,
   Footprints,
   Home,
   MapPin,
@@ -41,6 +42,8 @@ export interface ValbrumeRoutePanelProps {
   onSwap: () => void;
   onClear: () => void;
   onFocusRoute: () => void;
+  onPrintRoute?: () => void;
+  isPrintingRoute?: boolean;
   onClose: () => void;
 }
 
@@ -70,6 +73,8 @@ export const ValbrumeRoutePanel: React.FC<ValbrumeRoutePanelProps> = ({
   onSwap,
   onClear,
   onFocusRoute,
+  onPrintRoute,
+  isPrintingRoute = false,
   onClose,
 }) => {
   const [addressMode, setAddressMode] = useState<Record<ValbrumeRouteRole, boolean>>({
@@ -496,27 +501,45 @@ export const ValbrumeRoutePanel: React.FC<ValbrumeRoutePanelProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={onFocusRoute}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#21463A] hover:bg-[#19362C] text-white text-xs font-bold transition-colors cursor-pointer"
-              >
-                <Crosshair className="w-3.5 h-3.5" />
-                <span>Centrer sur le trajet</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAddressMode({ origin: false, destination: false });
-                  setAddressQuery({ origin: '', destination: '' });
-                  onClear();
-                }}
-                className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl border border-[#E7C0C5] bg-[#FDF4F5] hover:bg-[#FCE8EB] text-[#8E1F2C] text-xs font-bold transition-colors cursor-pointer shrink-0"
-              >
-                <X className="w-3.5 h-3.5" />
-                <span>Annuler</span>
-              </button>
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onFocusRoute}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#21463A] hover:bg-[#19362C] text-white text-xs font-bold transition-colors cursor-pointer"
+                >
+                  <Crosshair className="w-3.5 h-3.5" />
+                  <span>Centrer sur le trajet</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAddressMode({ origin: false, destination: false });
+                    setAddressQuery({ origin: '', destination: '' });
+                    onClear();
+                  }}
+                  className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl border border-[#E7C0C5] bg-[#FDF4F5] hover:bg-[#FCE8EB] text-[#8E1F2C] text-xs font-bold transition-colors cursor-pointer shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>Annuler</span>
+                </button>
+              </div>
+              {onPrintRoute && (
+                <button
+                  type="button"
+                  onClick={onPrintRoute}
+                  disabled={isPrintingRoute}
+                  title="Télécharger l’itinéraire en image PNG format A5 prête à imprimer"
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-[#C99A3B]/75 bg-[#FFFDF7] hover:bg-[#FFF6DE] disabled:opacity-60 text-[#7A5208] text-xs font-bold transition-colors cursor-pointer"
+                >
+                  <FileDown className="w-3.5 h-3.5 text-[#8C641D]" />
+                  <span>
+                    {isPrintingRoute
+                      ? 'Génération du PNG A5…'
+                      : 'Télécharger l’itinéraire (PNG A5)'}
+                  </span>
+                </button>
+              )}
             </div>
 
             {/* Step-by-step streets */}

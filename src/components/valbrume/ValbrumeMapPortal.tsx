@@ -34,6 +34,7 @@ import type {
 } from '../../types/valbrumeMap';
 import {
   downloadPrintableA5Pdf,
+  downloadValbrumeItineraryPng,
   exportValbrumeMapJson,
   fetchAdminValbrumeMap,
   fetchPublicValbrumeMap,
@@ -1600,6 +1601,20 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
     }
   };
 
+  const [isExportingRoutePng, setIsExportingRoutePng] = useState(false);
+
+  const handlePrintRoute = async () => {
+    if (!svgRef.current || !activeRoute || isExportingRoutePng) return;
+    setIsExportingRoutePng(true);
+    try {
+      await downloadValbrumeItineraryPng(svgRef.current, activeRoute, renderedMap.meta.title);
+    } catch {
+      // Fail gracefully without breaking map UI
+    } finally {
+      setIsExportingRoutePng(false);
+    }
+  };
+
   const handleDownloadPdfA5 = async () => {
     if (!svgRef.current || isExportingPdf) return;
     setIsExportingPdf(true);
@@ -2435,6 +2450,20 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                       } · ~${activeRoute.walkingMinutes} min`
                     : 'Itinéraire en cours'}
                 </span>
+                {activeRoute && (
+                  <button
+                    type="button"
+                    onClick={() => void handlePrintRoute()}
+                    disabled={isExportingRoutePng}
+                    title="Télécharger l’itinéraire en PNG format A5"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-[#C99A3B]/75 bg-[#FFFDF7] hover:bg-[#FFF6DE] disabled:opacity-60 text-[#7A5208] text-[11px] font-bold cursor-pointer shrink-0 transition-colors"
+                  >
+                    <FileDown className="w-3 h-3" />
+                    <span className="hidden sm:inline">
+                      {isExportingRoutePng ? 'PNG…' : 'PNG A5'}
+                    </span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => cancelItinerary(true)}
@@ -3029,6 +3058,8 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
               }}
               onClear={() => cancelItinerary(false)}
               onFocusRoute={() => focusOnRoute(activeRoute)}
+              onPrintRoute={() => void handlePrintRoute()}
+              isPrintingRoute={isExportingRoutePng}
               onClose={() => cancelItinerary(true)}
             />
           </div>
