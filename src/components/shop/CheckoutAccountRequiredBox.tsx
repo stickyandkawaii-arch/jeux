@@ -74,6 +74,8 @@ export async function authenticateOrRegisterCheckoutAccount(params: {
   password: string;
   confirmPassword?: string;
   birthDate?: string;
+  firstName?: string;
+  lastName?: string;
   customer?: Partial<ShopCustomerAddress>;
   onSaveCustomerProfile?: (profile: ShopCustomerProfile) => Promise<void> | void;
 }): Promise<{ uid: string; email: string }> {
@@ -97,10 +99,14 @@ export async function authenticateOrRegisterCheckoutAccount(params: {
     try {
       const cred = await createUserWithEmailAndPassword(auth, cleanEmail, params.password);
       const now = Date.now();
-      const fullName = (params.customer?.fullName || cleanEmail.split('@')[0]).trim();
+      const explicitFirst = (params.firstName || '').trim();
+      const explicitLast = (params.lastName || '').trim();
+      const fullName =
+        `${explicitFirst} ${explicitLast}`.trim() ||
+        (params.customer?.fullName || cleanEmail.split('@')[0]).trim();
       const parts = fullName.split(/\s+/);
-      const firstName = parts[0] || '';
-      const lastName = parts.slice(1).join(' ');
+      const firstName = explicitFirst || parts[0] || '';
+      const lastName = explicitLast || parts.slice(1).join(' ');
 
       if (params.onSaveCustomerProfile) {
         const profile: ShopCustomerProfile = {

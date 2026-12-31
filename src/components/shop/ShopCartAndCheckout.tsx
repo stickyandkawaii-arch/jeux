@@ -462,6 +462,8 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
     countryCode: 'FR',
     customerNote: '',
   });
+  const [checkoutFirstName, setCheckoutFirstName] = useState<string | null>(null);
+  const [checkoutLastName, setCheckoutLastName] = useState<string | null>(null);
   const [fetchedUserProfile, setFetchedUserProfile] = useState<ShopCustomerProfile | null>(null);
   const [addressAutoFilledSource, setAddressAutoFilledSource] = useState<string | null>(null);
   const lastAutoFilledSignatureRef = useRef<string>('');
@@ -2075,6 +2077,8 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
             password: accountPassword,
             confirmPassword: effectiveMode === 'login' ? undefined : accountConfirmPassword,
             birthDate: effectiveMode === 'login' ? undefined : accountBirthDate,
+            firstName: (checkoutFirstName ?? '').trim() || undefined,
+            lastName: (checkoutLastName ?? '').trim() || undefined,
             customer: {
               ...customer,
               email: resolvedCustomerEmail,
@@ -2103,6 +2107,8 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
             password: accountPassword,
             confirmPassword: effectiveMode === 'signup' ? accountConfirmPassword || accountPassword : undefined,
             birthDate: effectiveMode === 'signup' ? accountBirthDate : undefined,
+            firstName: (checkoutFirstName ?? '').trim() || undefined,
+            lastName: (checkoutLastName ?? '').trim() || undefined,
             customer: {
               ...customer,
               email: resolvedCustomerEmail,
@@ -3701,18 +3707,72 @@ export const ShopCartAndCheckout: React.FC<ShopCartAndCheckoutProps> = ({
                     )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <label className="block space-y-1">
-                    <span className="text-xs font-semibold text-[#1E1B18]">Nom complet *</span>
-                    <input
-                      type="text"
-                      required
-                      disabled={Boolean(activeCheckoutId)}
-                      value={customer.fullName}
-                      onChange={(e) => setCustomer((p) => ({ ...p, fullName: e.target.value }))}
-                      placeholder="Prénom et Nom"
-                      className="w-full px-3.5 py-2.5 bg-[#FAF7F2] border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm focus:outline-none select-text disabled:opacity-60"
-                    />
-                  </label>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <label className="block space-y-1">
+                      <span className="text-xs font-semibold text-[#1E1B18]">Prénom *</span>
+                      <input
+                        type="text"
+                        required
+                        autoComplete="given-name"
+                        disabled={Boolean(activeCheckoutId)}
+                        value={
+                          checkoutFirstName !== null
+                            ? checkoutFirstName
+                            : fetchedUserProfile?.firstName ||
+                              customer.fullName.split(/\s+/)[0] ||
+                              ''
+                        }
+                        onChange={(e) => {
+                          const nextFirst = e.target.value;
+                          const curLast =
+                            checkoutLastName !== null
+                              ? checkoutLastName
+                              : fetchedUserProfile?.lastName ||
+                                customer.fullName.split(/\s+/).slice(1).join(' ') ||
+                                '';
+                          setCheckoutFirstName(nextFirst);
+                          setCustomer((p) => ({
+                            ...p,
+                            fullName: `${nextFirst} ${curLast}`.trim(),
+                          }));
+                        }}
+                        placeholder="Camille"
+                        className="w-full px-3 py-2.5 bg-[#FAF7F2] border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm focus:outline-none select-text disabled:opacity-60"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-xs font-semibold text-[#1E1B18]">Nom *</span>
+                      <input
+                        type="text"
+                        required
+                        autoComplete="family-name"
+                        disabled={Boolean(activeCheckoutId)}
+                        value={
+                          checkoutLastName !== null
+                            ? checkoutLastName
+                            : fetchedUserProfile?.lastName ||
+                              customer.fullName.split(/\s+/).slice(1).join(' ') ||
+                              ''
+                        }
+                        onChange={(e) => {
+                          const nextLast = e.target.value;
+                          const curFirst =
+                            checkoutFirstName !== null
+                              ? checkoutFirstName
+                              : fetchedUserProfile?.firstName ||
+                                customer.fullName.split(/\s+/)[0] ||
+                                '';
+                          setCheckoutLastName(nextLast);
+                          setCustomer((p) => ({
+                            ...p,
+                            fullName: `${curFirst} ${nextLast}`.trim(),
+                          }));
+                        }}
+                        placeholder="Martin"
+                        className="w-full px-3 py-2.5 bg-[#FAF7F2] border border-[#D6CEC2] focus:border-[#C83E4D] rounded-xl text-sm focus:outline-none select-text disabled:opacity-60"
+                      />
+                    </label>
+                  </div>
                   <label className="block space-y-1">
                     <span className="text-xs font-semibold text-[#1E1B18]">Ton adresse e-mail *</span>
                     <input

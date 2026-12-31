@@ -8,10 +8,19 @@ import {
 } from '../firebase';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { DEFAULT_VALBRUME_MAP } from '../data/defaultValbrumeMap';
-import type { ValbrumeMapAdminPayload, ValbrumeMapData } from '../types/valbrumeMap';
-import { sanitizeValbrumeMapData, stripHiddenValbrumeEntities } from './valbrumeMapGeometry';
+import type {
+  ValbrumeMapAdminPayload,
+  ValbrumeMapData,
+  ValbrumePoint,
+  ValbrumeStreet,
+} from '../types/valbrumeMap';
+import {
+  isSafeImageUrl,
+  sanitizeValbrumeMapData,
+  stripHiddenValbrumeEntities,
+} from './valbrumeMapGeometry';
 import { isAdminEmail } from './categoriesAndUrls';
-import type { ValbrumeRouteResult } from './valbrumeRouting';
+import { buildSvgRoutePath, type ValbrumeRouteResult } from './valbrumeRouting';
 
 const COLLECTION = 'valbrume_map';
 const LOCAL_CACHE_KEY = 'sk_valbrume_map_live_cache_v4';
@@ -828,6 +837,22 @@ function wrapCanvasText(
 ): string[] {
   const words = text.trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return [''];
+
+  const ellipsize = (str: string): string => {
+    let out = str;
+    if (ctx.measureText(out).width > maxWidth) {
+      while (out.length > 1 && ctx.measureText(`${out}…`).width > maxWidth) {
+        out = out.slice(0, -1).trimEnd();
+      }
+      return `${out}…`;
+    }
+    return out;
+  };
+
+  if (maxLines <= 1) {
+    return [ellipsize(words.join(' '))];
+  }
+
   const lines: string[] = [];
   let current = words[0];
 
@@ -837,26 +862,18 @@ function wrapCanvasText(
       current = candidate;
     } else {
       lines.push(current);
-      current = words[i];
       if (lines.length === maxLines - 1) {
-        // Append remaining words onto the last allowed line and ellipsize if needed
-        const rest = words.slice(i).join(' ');
-        current = rest;
+        current = words.slice(i).join(' ');
         break;
       }
+      current = words[i];
     }
   }
   lines.push(current);
 
   // Ellipsize last line if still wider than maxWidth
   const lastIdx = lines.length - 1;
-  let last = lines[lastIdx];
-  if (ctx.measureText(last).width > maxWidth) {
-    while (last.length > 1 && ctx.measureText(`${last}…`).width > maxWidth) {
-      last = last.slice(0, -1).trimEnd();
-    }
-    lines[lastIdx] = `${last}…`;
-  }
+  lines[lastIdx] = ellipsize(lines[lastIdx]);
   return lines;
 }
 
@@ -1195,3 +1212,1361 @@ export async function downloadValbrumeItineraryPng(
     URL.revokeObjectURL(svgUrl);
   }
 }
+
+function normalizeRouteStreetKey(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[,'’".;:!?()\-_/]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function formatItineraryOriginLabel(label: string): string {
+  const clean = (label || '').trim();
+  if (!clean) return 'Gare de Valbrume';
+  if (/^gare(\s+de\s+valbrume)?$/i.test(clean)) return 'Gare de Valbrume';
+  return clean;
+}
+
+function formatItineraryDestinationLabel(label: string): string {
+  const clean = (label || '').trim();
+  const homeMatch = clean.match(/^ma\s+maison\s*\((.+)\)$/i);
+  if (homeMatch && homeMatch[1]?.trim()) {
+    return homeMatch[1].trim();
+  }
+  return clean || 'Destination à Valbrume';
+}
+
+function extractStreetCandidateFromAddress(label: string): string {
+  const clean = formatItineraryDestinationLabel(label);
+  const commaIdx = clean.indexOf(',');
+  if (commaIdx !== -1 && commaIdx < clean.length - 2) {
+    return clean.slice(commaIdx + 1).trim();
+  }
+  return clean.replace(/^\d+\s+/, '').trim();
+}
+
+function clipSegmentToRect(
+  a: ValbrumePoint,
+  b: ValbrumePoint,
+  minX: number,
+  minY: number,
+  maxX: number,
+  maxY: number
+): [ValbrumePoint, ValbrumePoint] | null {
+  let t0 = 0;
+  let t1 = 1;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+
+  const clipTest = (p: number, q: number): boolean => {
+    if (Math.abs(p) < 1e-8) return q >= 0;
+    const r = q / p;
+    if (p < 0) {
+      if (r > t1) return false;
+      if (r > t0) t0 = r;
+    } else {
+      if (r < t0) return false;
+      if (r < t1) t1 = r;
+    }
+    return true;
+  };
+
+  if (
+    clipTest(-dx, a.x - minX) &&
+    clipTest(dx, maxX - a.x) &&
+    clipTest(-dy, a.y - minY) &&
+    clipTest(dy, maxY - a.y)
+  ) {
+    return [
+      { x: a.x + t0 * dx, y: a.y + t0 * dy },
+      { x: a.x + t1 * dx, y: a.y + t1 * dy },
+    ];
+  }
+  return null;
+}
+
+function minDistancePointToPolyline(pt: ValbrumePoint, poly: ValbrumePoint[]): number {
+  if (poly.length === 0) return Infinity;
+  let best = Infinity;
+  for (let i = 0; i < poly.length - 1; i += 1) {
+    const a = poly[i];
+    const b = poly[i + 1];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const lenSq = dx * dx + dy * dy;
+    const t =
+      lenSq > 0 ? Math.max(0, Math.min(1, ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / lenSq)) : 0;
+    const px = a.x + t * dx;
+    const py = a.y + t * dy;
+    const d = Math.hypot(pt.x - px, pt.y - py);
+    if (d < best) best = d;
+  }
+  return best;
+}
+
+interface ViewBoxRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+function computeItineraryPrintViewBox(
+  route: ValbrumeRouteResult,
+  vw: number,
+  vh: number,
+  targetAspectRatio: number
+): ViewBoxRect {
+  const allPts: ValbrumePoint[] = [
+    ...route.points,
+    { x: route.origin.x, y: route.origin.y },
+    { x: route.destination.x, y: route.destination.y },
+  ];
+
+  let rawMinX = Infinity;
+  let rawMinY = Infinity;
+  let rawMaxX = -Infinity;
+  let rawMaxY = -Infinity;
+  for (const p of allPts) {
+    if (p.x < rawMinX) rawMinX = p.x;
+    if (p.y < rawMinY) rawMinY = p.y;
+    if (p.x > rawMaxX) rawMaxX = p.x;
+    if (p.y > rawMaxY) rawMaxY = p.y;
+  }
+
+  // Clearance so A/B markers, turns, and start/end buildings are NEVER clipped
+  const safetyPad = 42;
+  const safeMinX = Math.max(0, rawMinX - safetyPad);
+  const safeMaxX = Math.min(vw, rawMaxX + safetyPad);
+  const safeMinY = Math.max(0, rawMinY - safetyPad);
+  const safeMaxY = Math.min(vh, rawMaxY + safetyPad);
+
+  const safeSpanX = Math.max(40, safeMaxX - safeMinX);
+  const safeSpanY = Math.max(40, safeMaxY - safeMinY);
+
+  // Geographical context around the route
+  const ctxPadX = Math.max(75, safeSpanX * 0.22);
+  const ctxPadY = Math.max(52, safeSpanY * 0.22);
+
+  const minCropW = Math.min(vw, 460);
+  const minCropH = Math.min(vh, minCropW / targetAspectRatio);
+
+  let vbW = Math.max(minCropW, safeSpanX + ctxPadX * 2);
+  let vbH = Math.max(minCropH, safeSpanY + ctxPadY * 2);
+
+  if (vbW / vbH < targetAspectRatio) {
+    vbW = vbH * targetAspectRatio;
+  } else {
+    vbH = vbW / targetAspectRatio;
+  }
+
+  if (vbW > vw) {
+    vbW = vw;
+    vbH = Math.max(safeSpanY, Math.min(vh, vw / targetAspectRatio));
+  }
+  if (vbH > vh) {
+    vbH = vh;
+    vbW = Math.max(safeSpanX, Math.min(vw, vh * targetAspectRatio));
+  }
+
+  const cx = (safeMinX + safeMaxX) / 2;
+  const cy = (safeMinY + safeMaxY) / 2;
+  let vbX = Math.max(0, Math.min(vw - vbW, cx - vbW / 2));
+  let vbY = Math.max(0, Math.min(vh - vbH, cy - vbH / 2));
+
+  // Hard invariant: never crop out safeMin..safeMax
+  if (vbX > safeMinX) vbX = Math.max(0, safeMinX);
+  if (vbX + vbW < safeMaxX) {
+    vbX = Math.max(0, Math.min(safeMinX, safeMaxX - vbW));
+  }
+  if (vbY > safeMinY) vbY = Math.max(0, safeMinY);
+  if (vbY + vbH < safeMaxY) {
+    vbY = Math.max(0, Math.min(safeMinY, safeMaxY - vbH));
+  }
+
+  return {
+    x: Math.round(vbX * 10) / 10,
+    y: Math.round(vbY * 10) / 10,
+    w: Math.round(vbW * 10) / 10,
+    h: Math.round(vbH * 10) / 10,
+  };
+}
+
+interface LabelBox {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+function boxesOverlap(a: LabelBox, b: LabelBox): boolean {
+  return a.minX < b.maxX && a.maxX > b.minX && a.minY < b.maxY && a.maxY > b.minY;
+}
+
+function buildEnhancedItinerarySvgClone(
+  svgElement: SVGSVGElement,
+  route: ValbrumeRouteResult,
+  mapData: ValbrumeMapData,
+  options: { targetMapAspect: number; idPrefix: string }
+): { clone: SVGSVGElement; vb: ViewBoxRect } {
+  const vw = mapData.meta.viewBoxWidth || 1200;
+  const vh = mapData.meta.viewBoxHeight || 848;
+  const vb = computeItineraryPrintViewBox(route, vw, vh, options.targetMapAspect);
+
+  // Convert desired print sizes (in physical mm on 195mm wide A5 print) to SVG units
+  const mmToSvg = (mm: number): number => mm * (vb.w / 195);
+
+  const clone = prepareCleanPrintableSvgClone(svgElement, { includeRouteOverlay: true });
+  // Remove outer frame, margin index letters, top-left village cartouche, general legend, and compass box
+  clone.querySelectorAll('[data-itinerary-hide="true"]').forEach((el) => el.remove());
+
+  // Widen inner clip rect so zoomed road segments near map edges are never clipped artificially
+  const innerClipRect = clone.querySelector('#valbrume-map-inner-clip rect');
+  if (innerClipRect) {
+    innerClipRect.setAttribute('x', '0');
+    innerClipRect.setAttribute('y', '0');
+    innerClipRect.setAttribute('width', String(vw));
+    innerClipRect.setAttribute('height', String(vh));
+  }
+
+  const ns = 'http://www.w3.org/2000/svg';
+
+  // Enhance route path overlay inside clone (keeps buildings crisp over road edges, below A/B pins)
+  const routePathGroup = clone.querySelector('[data-route-path-group="true"]');
+  const routePathD = buildSvgRoutePath(route.points);
+  if (routePathGroup && routePathD) {
+    while (routePathGroup.firstChild) routePathGroup.removeChild(routePathGroup.firstChild);
+
+    const halo = document.createElementNS(ns, 'path');
+    halo.setAttribute('d', routePathD);
+    halo.setAttribute('fill', 'none');
+    halo.setAttribute('stroke', '#FFFFFF');
+    halo.setAttribute('stroke-width', mmToSvg(2.85).toFixed(2));
+    halo.setAttribute('stroke-linecap', 'round');
+    halo.setAttribute('stroke-linejoin', 'round');
+    halo.setAttribute('stroke-opacity', '0.96');
+    routePathGroup.appendChild(halo);
+
+    const mainLine = document.createElementNS(ns, 'path');
+    mainLine.setAttribute('d', routePathD);
+    mainLine.setAttribute('fill', 'none');
+    mainLine.setAttribute('stroke', '#1B493B');
+    mainLine.setAttribute('stroke-width', mmToSvg(1.48).toFixed(2));
+    mainLine.setAttribute('stroke-linecap', 'round');
+    mainLine.setAttribute('stroke-linejoin', 'round');
+    routePathGroup.appendChild(mainLine);
+
+    const centerDash = document.createElementNS(ns, 'path');
+    centerDash.setAttribute('d', routePathD);
+    centerDash.setAttribute('fill', 'none');
+    centerDash.setAttribute('stroke', '#FFFDF8');
+    centerDash.setAttribute('stroke-width', mmToSvg(0.42).toFixed(2));
+    centerDash.setAttribute('stroke-linecap', 'round');
+    centerDash.setAttribute('stroke-dasharray', `${mmToSvg(2.1).toFixed(2)} ${mmToSvg(1.5).toFixed(2)}`);
+    centerDash.setAttribute('stroke-opacity', '0.9');
+    routePathGroup.appendChild(centerDash);
+
+    // Subtle directional chevrons along longer route segments
+    const minSegForArrow = mmToSvg(16);
+    for (let i = 0; i < route.points.length - 1; i += 1) {
+      const a = route.points[i];
+      const b = route.points[i + 1];
+      const segLen = Math.hypot(b.x - a.x, b.y - a.y);
+      if (segLen < minSegForArrow) continue;
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2;
+      const deg = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+      const s = mmToSvg(1.05);
+      const chevron = document.createElementNS(ns, 'path');
+      chevron.setAttribute('d', `M ${(-s * 0.7).toFixed(2)} ${(-s * 0.7).toFixed(2)} L ${(s * 0.8).toFixed(2)} 0 L ${(-s * 0.7).toFixed(2)} ${(s * 0.7).toFixed(2)}`);
+      chevron.setAttribute('fill', 'none');
+      chevron.setAttribute('stroke', '#F6D782');
+      chevron.setAttribute('stroke-width', mmToSvg(0.45).toFixed(2));
+      chevron.setAttribute('stroke-linecap', 'round');
+      chevron.setAttribute('stroke-linejoin', 'round');
+      chevron.setAttribute('transform', `translate(${mx.toFixed(1)}, ${my.toFixed(1)}) rotate(${deg.toFixed(1)})`);
+      routePathGroup.appendChild(chevron);
+    }
+  }
+
+  // Upgrade A / B start & destination pins for crisp scaled print contrast
+  const startPt = route.points[0] || { x: route.origin.x, y: route.origin.y };
+  const endPt = route.points[route.points.length - 1] || { x: route.destination.x, y: route.destination.y };
+  const markersGroup = clone.querySelector('[data-route-markers-group="true"]');
+  if (markersGroup) {
+    while (markersGroup.firstChild) markersGroup.removeChild(markersGroup.firstChild);
+
+    const drawPin = (pt: ValbrumePoint, letter: 'A' | 'B', fill: string) => {
+      const g = document.createElementNS(ns, 'g');
+      g.setAttribute('transform', `translate(${pt.x.toFixed(1)}, ${pt.y.toFixed(1)})`);
+
+      const pulse = document.createElementNS(ns, 'circle');
+      pulse.setAttribute('cx', '0');
+      pulse.setAttribute('cy', '0');
+      pulse.setAttribute('r', mmToSvg(4.3).toFixed(2));
+      pulse.setAttribute('fill', fill);
+      pulse.setAttribute('fill-opacity', '0.22');
+      g.appendChild(pulse);
+
+      const badge = document.createElementNS(ns, 'circle');
+      badge.setAttribute('cx', '0');
+      badge.setAttribute('cy', '0');
+      badge.setAttribute('r', mmToSvg(3.05).toFixed(2));
+      badge.setAttribute('fill', fill);
+      badge.setAttribute('stroke', '#FFFDF8');
+      badge.setAttribute('stroke-width', mmToSvg(0.85).toFixed(2));
+      g.appendChild(badge);
+
+      const txt = document.createElementNS(ns, 'text');
+      txt.setAttribute('x', '0');
+      txt.setAttribute('y', mmToSvg(1.1).toFixed(2));
+      txt.setAttribute('text-anchor', 'middle');
+      txt.setAttribute('font-size', mmToSvg(3.3).toFixed(2));
+      txt.setAttribute('font-weight', '800');
+      txt.setAttribute('fill', '#FFFFFF');
+      txt.textContent = letter;
+      g.appendChild(txt);
+
+      return g;
+    };
+
+    markersGroup.appendChild(drawPin(startPt, 'A', '#21463A'));
+    markersGroup.appendChild(drawPin(endPt, 'B', '#B82E3D'));
+  }
+
+  // Dedicated top-layer group for guaranteed legible route street labels + landmark labels
+  const printAnnotationsGroup = document.createElementNS(ns, 'g');
+  printAnnotationsGroup.setAttribute('pointer-events', 'none');
+  clone.appendChild(printAnnotationsGroup);
+
+  const placedBoxes: LabelBox[] = [
+    // Reserve space around A & B pins so labels don't collide with pins
+    {
+      minX: startPt.x - mmToSvg(5.2),
+      minY: startPt.y - mmToSvg(5.2),
+      maxX: startPt.x + mmToSvg(5.2),
+      maxY: startPt.y + mmToSvg(5.2),
+    },
+    {
+      minX: endPt.x - mmToSvg(5.4),
+      minY: endPt.y - mmToSvg(5.4),
+      maxX: endPt.x + mmToSvg(5.4),
+      maxY: endPt.y + mmToSvg(5.4),
+    },
+  ];
+
+  // Collect street names relevant to the route
+  const routeStreetKeys = new Set<string>();
+  route.steps.forEach((step) => {
+    if (!step.isConnector && step.streetName.trim()) {
+      routeStreetKeys.add(normalizeRouteStreetKey(step.streetName));
+    }
+  });
+  const originStreetCand = extractStreetCandidateFromAddress(route.origin.label);
+  const destStreetCand = extractStreetCandidateFromAddress(route.destination.label);
+  if (originStreetCand) routeStreetKeys.add(normalizeRouteStreetKey(originStreetCand));
+  if (destStreetCand) routeStreetKeys.add(normalizeRouteStreetKey(destStreetCand));
+
+  const safeInnerPadX = mmToSvg(12);
+  const safeInnerPadY = mmToSvg(6.5);
+  const innerMinX = vb.x + safeInnerPadX;
+  const innerMaxX = vb.x + vb.w - safeInnerPadX;
+  const innerMinY = vb.y + safeInnerPadY;
+  const innerMaxY = vb.y + vb.h - safeInnerPadY;
+
+  const matchingStreets: ValbrumeStreet[] = mapData.streets.filter((st) => {
+    if (st.isHidden || st.isProvisional || !st.showLabel || !st.name?.trim()) return false;
+    return routeStreetKeys.has(normalizeRouteStreetKey(st.name));
+  });
+
+  // Remove original textPath labels for route streets safely (without CSS selector escaping risks)
+  const streetLabelsInClone = Array.from(clone.querySelectorAll('[data-street-id]'));
+  matchingStreets.forEach((st) => {
+    streetLabelsInClone.forEach((el) => {
+      if (el.getAttribute('data-street-id') === st.id) el.remove();
+    });
+
+    let bestScore = -1;
+    let bestMid: ValbrumePoint | null = null;
+    let bestAngle = 0;
+    let bestNormal: ValbrumePoint = { x: 0, y: -1 };
+
+    for (let i = 0; i < st.points.length - 1; i += 1) {
+      const clipped = clipSegmentToRect(
+        st.points[i],
+        st.points[i + 1],
+        innerMinX,
+        innerMinY,
+        innerMaxX,
+        innerMaxY
+      );
+      if (!clipped) continue;
+      const [ca, cb] = clipped;
+      const len = Math.hypot(cb.x - ca.x, cb.y - ca.y);
+      if (len < 6) continue;
+      const mid = { x: (ca.x + cb.x) / 2, y: (ca.y + cb.y) / 2 };
+      const distRoute = minDistancePointToPolyline(mid, route.points);
+      const weight = distRoute < 24 ? 3.2 : distRoute < 60 ? 1.5 : 0.7;
+      const score = len * weight;
+      if (score > bestScore) {
+        bestScore = score;
+        bestMid = mid;
+        let deg = (Math.atan2(cb.y - ca.y, cb.x - ca.x) * 180) / Math.PI;
+        if (deg > 85) deg -= 180;
+        if (deg < -85) deg += 180;
+        bestAngle = deg;
+        const dx = cb.x - ca.x;
+        const dy = cb.y - ca.y;
+        const normLen = Math.hypot(dx, dy) || 1;
+        let nx = -dy / normLen;
+        let ny = dx / normLen;
+        if (ny > 0) {
+          nx = -nx;
+          ny = -ny;
+        }
+        bestNormal = { x: nx, y: ny };
+      }
+    }
+
+    if (bestMid) {
+      const labelText = st.name.trim().toUpperCase();
+      const fontSizeSvg = mmToSvg(2.45);
+      const approxW = Math.max(mmToSvg(14), labelText.length * fontSizeSvg * 0.62);
+      const approxH = fontSizeSvg * 1.4;
+      const offsetCandidates = [mmToSvg(2.5), -mmToSvg(2.5), 0];
+      let chosenPt = bestMid;
+      for (const off of offsetCandidates) {
+        const candPt = {
+          x: Math.max(innerMinX, Math.min(innerMaxX, bestMid.x + bestNormal.x * off)),
+          y: Math.max(innerMinY, Math.min(innerMaxY, bestMid.y + bestNormal.y * off)),
+        };
+        const candBox: LabelBox = {
+          minX: candPt.x - approxW / 2,
+          minY: candPt.y - approxH / 2,
+          maxX: candPt.x + approxW / 2,
+          maxY: candPt.y + approxH / 2,
+        };
+        if (!placedBoxes.some((b) => boxesOverlap(b, candBox))) {
+          chosenPt = candPt;
+          placedBoxes.push(candBox);
+          break;
+        }
+      }
+
+      const txt = document.createElementNS(ns, 'text');
+      txt.setAttribute(
+        'transform',
+        `translate(${chosenPt.x.toFixed(1)}, ${chosenPt.y.toFixed(1)}) rotate(${bestAngle.toFixed(1)})`
+      );
+      txt.setAttribute('text-anchor', 'middle');
+      txt.setAttribute('dominant-baseline', 'central');
+      txt.setAttribute('font-size', fontSizeSvg.toFixed(2));
+      txt.setAttribute('font-weight', '700');
+      txt.setAttribute('letter-spacing', '0.07em');
+      txt.setAttribute('fill', '#1D3B31');
+      txt.setAttribute('paint-order', 'stroke');
+      txt.setAttribute('stroke', '#FFFDF8');
+      txt.setAttribute('stroke-width', mmToSvg(1.35).toFixed(2));
+      txt.setAttribute('stroke-linejoin', 'round');
+      txt.textContent = labelText;
+      printAnnotationsGroup.appendChild(txt);
+    }
+  });
+
+  // Namespace all IDs so printed SVG never collides with on-screen SVG
+  namespaceSvgIds(clone, options.idPrefix);
+
+  // Apply dynamically cropped viewBox preserving exact 1:1 original proportions
+  clone.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+  clone.setAttribute('width', '100%');
+  clone.setAttribute('height', '100%');
+  clone.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  clone.setAttribute('style', 'width: 100%; height: 100%; display: block;');
+
+  return { clone, vb };
+}
+
+/**
+ * Dedicated ISO A5 landscape (@page A5 landscape, 5mm margins) vector print layout
+ * designed like a tourist-office / municipal welcome kit handout.
+ * Returns `false` if called inside an iframe and `beforeprint` never fired (blocked by sandbox).
+ */
+export function printValbrumeItineraryA5Sheet(
+  svgElement: SVGSVGElement,
+  route: ValbrumeRouteResult,
+  mapData: ValbrumeMapData
+): boolean {
+  const existingRoot = document.getElementById('valbrume-route-print-root');
+  if (existingRoot) existingRoot.remove();
+  const existingStyle = document.getElementById('valbrume-route-print-style');
+  if (existingStyle) existingStyle.remove();
+
+  // Estimate compact steps band budget so the center map exploits maximum A5 height
+  const stepCount = route.steps.length;
+  const useUltraCompactSteps = stepCount > 8;
+  // Printable area is 200mm x 138mm (210x148 - 2*5mm). Map spans ~195mm wide by ~86-92mm tall -> ratio ~2.18
+  const targetMapAspect = useUltraCompactSteps ? 2.26 : 2.15;
+  const { clone } = buildEnhancedItinerarySvgClone(svgElement, route, mapData, {
+    targetMapAspect,
+    idPrefix: 'vroute-a5-',
+  });
+
+  const formattedDistance =
+    route.distanceMeters >= 1000
+      ? `${(route.distanceMeters / 1000).toFixed(2).replace('.', ',')} km`
+      : `${route.distanceMeters} m`;
+  const formattedDuration = `~${route.walkingMinutes} min`;
+  const originDisplay = formatItineraryOriginLabel(route.origin.label);
+  const destinationDisplay = formatItineraryDestinationLabel(route.destination.label);
+
+  const printStyle = document.createElement('style');
+  printStyle.id = 'valbrume-route-print-style';
+  printStyle.textContent = `
+    @page {
+      size: A5 landscape;
+      margin: 5mm;
+    }
+    #valbrume-route-print-root {
+      display: none;
+    }
+    @media print {
+      html, body {
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 100% !important;
+        height: 100% !important;
+        max-height: 138mm !important;
+        background: #F6F1E5 !important;
+        overflow: hidden !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      body > *:not(#valbrume-route-print-root) {
+        display: none !important;
+      }
+      #valbrume-route-print-root {
+        display: flex !important;
+        flex-direction: column !important;
+        position: fixed !important;
+        inset: 0 !important;
+        width: 100% !important;
+        height: 100% !important;
+        max-height: 138mm !important;
+        padding: 2mm 2.5mm 1.5mm !important;
+        box-sizing: border-box !important;
+        background: #F6F1E5 !important;
+        border: 0.45mm solid #B5A387 !important;
+        gap: 1.6mm !important;
+        font-family: 'Plus Jakarta Sans', 'Jost', 'Helvetica Neue', Arial, sans-serif !important;
+        color: #2E2620 !important;
+        overflow: hidden !important;
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+        page-break-after: avoid !important;
+        break-after: avoid !important;
+        z-index: 2147483647 !important;
+      }
+      #valbrume-route-print-root .valbrume-rprint-header {
+        flex-shrink: 0 !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 3mm !important;
+        padding: 1.4mm 2.4mm !important;
+        background: #FAF6EC !important;
+        border: 0.35mm solid #CBBBA0 !important;
+        border-radius: 1.6mm !important;
+      }
+      #valbrume-route-print-root .valbrume-rprint-brand {
+        display: flex !important;
+        align-items: center !important;
+        gap: 2.4mm !important;
+        min-width: 0 !important;
+        flex: 1 1 auto !important;
+      }
+      #valbrume-route-print-root .valbrume-rprint-crest {
+        width: 9.2mm !important;
+        height: 10mm !important;
+        flex-shrink: 0 !important;
+        object-fit: contain !important;
+        display: block !important;
+      }
+      #valbrume-route-print-root .valbrume-rprint-title-col {
+        min-width: 0 !important;
+        flex: 1 1 auto !important;
+      }
+      #valbrume-route-print-root .valbrume-rprint-kicker {
+        font-size: 6pt !important;
+        font-weight: 700 !important;
+        letter-spacing: 0.14em !important;
+        text-transform: uppercase !important;
+        color: #7A2334 !important;
+        line-height: 1.1 !important;
+        margin: 0 !important;
+      }
+      #valbrume-route-print-root .valbrume-rprint-h1 {
+        font-family: 'Fraunces', Georgia, 'Times New Roman', serif !important;
+        font-size: 13pt !important;
+        font-weight: 800 !important;
+        color: #1D3B31 !important;
+        line-height: 1.1 !important;
+        margin: 0.3mm 0 0.7mm !important;
+      }
+      #valbrume-route-print-root .valbrume-rprint-endpoints {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        align-items: center !important;
+        gap: 1mm 2.8mm !important;
+        font-size: 7.4pt !important;
+        line-height: 1.15 !important;
+        color: #2E2620 !important;
+      }
+      #valbrume-route-print-root .valbrume-rprint-ep {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 1.1mm !important;
+        max-width: 68mm !important;
+      }
+      #valbrume-route-print-root .valbrume-rprint-pin {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: 3.4mm !important;
+        height: 3.4mm !important;
+        border-radius: 50% !important;
+        color: #FFFFFF !important;
+        font-size: 6.2pt !important;
+        font-weight: 800 !important;
+        flex-shrink: 0 !important;
+      }
+      #valbrume-route-print-root .valbrume-rprint-ep-text {
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+      }
+      #valbrume-route-print-root .valbrume-rprint-kpis {
+        flex-shrink: 0 !important;
+        display: flex !important;
+        align-items: stretch !important;
+        gap: 1.8mm !important;
+      }
+      #valbrume-route-print-root .valbrume-rprint-kpi {
+        padding: 1.1mm 2.6mm !important;
+        border-radius: 1.4mm !important;
+        text-align: right !important;
+        display: flex !important;
+        flex-direction: column !important;
+        justify-content: center !important;
+      }
+      #valbrume-route-print-root .valbrume-rprint-kpi--dur {
+        background: #EEF6F3 !important;
+        border: 0.35mm solid #B4C8BE !important;
+      }
+      #valbrume-route-print-root .valbrume-rprint-kpi--dist {
+        background: #FAF6EE !important;
+        border: 0.35mm solid #D5C6AA !important;
+      }
+      #valbrume-route-print-root .valbrume-rprint-kpi-label {
+        font-size: 5.5pt !important;
+        font-weight: 700 !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.08em !important;
+        color: #5F5347 !important;
+        line-height: 1.1 !important;
+      }
+      #valbrume-route-print-root .valbrume-rprint-kpi-val {
+        font-size: 10.5pt !important;
+        font-weight: 800 !important;
+        color: #1D3B31 !important;
+        line-height: 1.15 !important;
+        font-variant-numeric: tabular-nums !important;
+      }
+      #valbrume-route-print-root .valbrume-rprint-map-wrap {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        width: 100% !important;
+        position: relative !important;
+        background: #F6F1E5 !important;
+        border: 0.4mm solid #B5A387 !important;
+        border-radius: 1.6mm !important;
+        overflow: hidden !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+      }
+      #valbrume-route-print-root .valbrume-rprint-map-badge {
+        position: absolute !important;
+        right: 1.8mm !important;
+        bottom: 1.6mm !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 1.6mm !important;
+        padding: 0.7mm 1.7mm !important;
+        background: rgba(250, 246, 236, 0.92) !important;
+        border: 0.3mm solid #B8A689 !important;
+        border-radius: 1mm !important;
+        font-size: 5.8pt !important;
+        font-weight: 700 !important;
+        color: #5F5347 !important;
+      }
+      #valbrume-route-print-root .valbrume-rprint-steps {
+        flex-shrink: 0 !important;
+        padding: 1.3mm 2.2mm !important;
+        background: #FFFFFF !important;
+        border: 0.35mm solid #CBBBA0 !important;
+        border-radius: 1.6mm !important;
+      }
+      #valbrume-route-print-root .valbrume-rprint-steps-head {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        margin-bottom: 0.8mm !important;
+      }
+      #valbrume-route-print-root .valbrume-rprint-steps-title {
+        font-size: 6pt !important;
+        font-weight: 800 !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.11em !important;
+        color: #21463A !important;
+      }
+      #valbrume-route-print-root .valbrume-rprint-steps-list {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        align-items: center !important;
+        gap: 0.8mm 2.2mm !important;
+        font-size: ${useUltraCompactSteps ? '6.4pt' : '7pt'} !important;
+        line-height: 1.2 !important;
+      }
+      #valbrume-route-print-root .valbrume-rprint-step-chip {
+        display: inline-flex !important;
+        align-items: baseline !important;
+        gap: 0.8mm !important;
+        padding: ${useUltraCompactSteps ? '0.35mm 1.2mm' : '0.45mm 1.4mm'} !important;
+        background: #FAF6EE !important;
+        border: 0.25mm solid #DFD4BE !important;
+        border-radius: 0.9mm !important;
+        white-space: nowrap !important;
+      }
+      #valbrume-route-print-root .valbrume-rprint-step-num {
+        font-weight: 800 !important;
+        color: #7A2334 !important;
+      }
+      #valbrume-route-print-root .valbrume-rprint-step-name {
+        font-weight: 600 !important;
+        color: #2E2620 !important;
+      }
+      #valbrume-route-print-root .valbrume-rprint-step-dist {
+        font-weight: 700 !important;
+        color: #5F5347 !important;
+        font-variant-numeric: tabular-nums !important;
+      }
+      #valbrume-route-print-root .valbrume-rprint-step-arrow {
+        color: #B5A387 !important;
+        font-weight: 700 !important;
+        font-size: 6.5pt !important;
+      }
+      #valbrume-route-print-root .valbrume-rprint-footer {
+        flex-shrink: 0 !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        font-size: 6pt !important;
+        color: #6F6255 !important;
+        letter-spacing: 0.03em !important;
+        line-height: 1.1 !important;
+        padding: 0 0.5mm !important;
+      }
+    }
+  `;
+
+  const printRoot = document.createElement('div');
+  printRoot.id = 'valbrume-route-print-root';
+  printRoot.setAttribute('aria-hidden', 'true');
+
+  // 1. Header Band
+  const headerEl = document.createElement('header');
+  headerEl.className = 'valbrume-rprint-header';
+
+  const brandEl = document.createElement('div');
+  brandEl.className = 'valbrume-rprint-brand';
+
+  if (isSafeImageUrl(mapData.meta.coatOfArmsUrl)) {
+    const crestImg = document.createElement('img');
+    crestImg.src = mapData.meta.coatOfArmsUrl;
+    crestImg.alt = 'Armoiries de Valbrume';
+    crestImg.className = 'valbrume-rprint-crest';
+    brandEl.appendChild(crestImg);
+  }
+
+  const titleCol = document.createElement('div');
+  titleCol.className = 'valbrume-rprint-title-col';
+
+  const kickerEl = document.createElement('p');
+  kickerEl.className = 'valbrume-rprint-kicker';
+  kickerEl.textContent = 'Bureau du Tourisme · Commune de Valbrume';
+  titleCol.appendChild(kickerEl);
+
+  const h1El = document.createElement('h1');
+  h1El.className = 'valbrume-rprint-h1';
+  h1El.textContent = 'Votre itinéraire';
+  titleCol.appendChild(h1El);
+
+  const endpointsEl = document.createElement('div');
+  endpointsEl.className = 'valbrume-rprint-endpoints';
+
+  const buildEndpointSpan = (letter: 'A' | 'B', bg: string, prefix: string, value: string) => {
+    const ep = document.createElement('span');
+    ep.className = 'valbrume-rprint-ep';
+    const pin = document.createElement('span');
+    pin.className = 'valbrume-rprint-pin';
+    pin.style.background = bg;
+    pin.textContent = letter;
+    ep.appendChild(pin);
+
+    const textSpan = document.createElement('span');
+    textSpan.className = 'valbrume-rprint-ep-text';
+    const strong = document.createElement('strong');
+    strong.textContent = `${prefix} `;
+    textSpan.appendChild(strong);
+    textSpan.appendChild(document.createTextNode(value));
+    ep.appendChild(textSpan);
+    return ep;
+  };
+
+  endpointsEl.appendChild(buildEndpointSpan('A', '#21463A', 'Départ :', originDisplay));
+  endpointsEl.appendChild(buildEndpointSpan('B', '#B82E3D', 'Arrivée :', destinationDisplay));
+  titleCol.appendChild(endpointsEl);
+  brandEl.appendChild(titleCol);
+  headerEl.appendChild(brandEl);
+
+  const kpisEl = document.createElement('div');
+  kpisEl.className = 'valbrume-rprint-kpis';
+
+  const buildKpiBox = (cls: string, label: string, val: string) => {
+    const box = document.createElement('div');
+    box.className = `valbrume-rprint-kpi ${cls}`;
+    const lbl = document.createElement('span');
+    lbl.className = 'valbrume-rprint-kpi-label';
+    lbl.textContent = label;
+    const v = document.createElement('span');
+    v.className = 'valbrume-rprint-kpi-val';
+    v.textContent = val;
+    box.appendChild(lbl);
+    box.appendChild(v);
+    return box;
+  };
+
+  kpisEl.appendChild(buildKpiBox('valbrume-rprint-kpi--dur', 'Durée estimée', formattedDuration));
+  kpisEl.appendChild(buildKpiBox('valbrume-rprint-kpi--dist', 'Distance totale', formattedDistance));
+  headerEl.appendChild(kpisEl);
+  printRoot.appendChild(headerEl);
+
+  // 2. Centered Full-Width Vector Map Area
+  const mapWrap = document.createElement('div');
+  mapWrap.className = 'valbrume-rprint-map-wrap';
+  mapWrap.appendChild(clone);
+
+  const mapBadge = document.createElement('div');
+  mapBadge.className = 'valbrume-rprint-map-badge';
+  mapBadge.textContent = `↑ Nord · Échelle ${mapData.meta.scaleLabel || '100 m'}`;
+  mapWrap.appendChild(mapBadge);
+  printRoot.appendChild(mapWrap);
+
+  // 3. Compact Steps Strip Below Map
+  const stepsBox = document.createElement('section');
+  stepsBox.className = 'valbrume-rprint-steps';
+
+  const stepsHead = document.createElement('div');
+  stepsHead.className = 'valbrume-rprint-steps-head';
+  const stepsTitle = document.createElement('span');
+  stepsTitle.className = 'valbrume-rprint-steps-title';
+  stepsTitle.textContent = 'Étapes de votre parcours à pied';
+  stepsHead.appendChild(stepsTitle);
+  stepsBox.appendChild(stepsHead);
+
+  const stepsList = document.createElement('div');
+  stepsList.className = 'valbrume-rprint-steps-list';
+
+  if (route.steps.length === 0) {
+    const directSpan = document.createElement('span');
+    directSpan.className = 'valbrume-rprint-step-name';
+    directSpan.textContent = `Trajet direct entre ${originDisplay} et ${destinationDisplay}.`;
+    stepsList.appendChild(directSpan);
+  } else {
+    const maxVisibleSteps = 16;
+    const shownSteps = route.steps.slice(0, maxVisibleSteps);
+    shownSteps.forEach((step, idx) => {
+      if (idx > 0) {
+        const arrow = document.createElement('span');
+        arrow.className = 'valbrume-rprint-step-arrow';
+        arrow.textContent = '→';
+        stepsList.appendChild(arrow);
+      }
+      const chip = document.createElement('span');
+      chip.className = 'valbrume-rprint-step-chip';
+
+      const num = document.createElement('span');
+      num.className = 'valbrume-rprint-step-num';
+      num.textContent = `${idx + 1}.`;
+      chip.appendChild(num);
+
+      const sName = document.createElement('span');
+      sName.className = 'valbrume-rprint-step-name';
+      sName.textContent = step.isConnector ? 'Passage piéton' : step.streetName;
+      chip.appendChild(sName);
+
+      const sDist = document.createElement('span');
+      sDist.className = 'valbrume-rprint-step-dist';
+      sDist.textContent = `(${step.distanceMeters} m)`;
+      chip.appendChild(sDist);
+
+      stepsList.appendChild(chip);
+    });
+    if (route.steps.length > maxVisibleSteps) {
+      const more = document.createElement('span');
+      more.className = 'valbrume-rprint-step-dist';
+      more.textContent = `+ ${route.steps.length - maxVisibleSteps} étape(s)`;
+      stepsList.appendChild(more);
+    }
+  }
+  stepsBox.appendChild(stepsList);
+  printRoot.appendChild(stepsBox);
+
+  // 4. Compact Municipal Footer
+  const footerEl = document.createElement('footer');
+  footerEl.className = 'valbrume-rprint-footer';
+  const footLeft = document.createElement('span');
+  footLeft.textContent = 'Kit de bienvenue des résidents — Commune de Valbrume';
+  const footRight = document.createElement('span');
+  footRight.textContent = '© Sticky & Kawaii — stickyandkawaii.eu';
+  footerEl.appendChild(footLeft);
+  footerEl.appendChild(footRight);
+  printRoot.appendChild(footerEl);
+
+  const previousTitle = document.title;
+  document.title = `Votre itinéraire à Valbrume — ${destinationDisplay}`.replace(/[<>&"]/g, '');
+  document.head.appendChild(printStyle);
+  document.body.appendChild(printRoot);
+
+  let cleaned = false;
+  let beforePrintFired = false;
+  const onBeforePrint = () => {
+    beforePrintFired = true;
+  };
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    window.removeEventListener('beforeprint', onBeforePrint);
+    window.removeEventListener('afterprint', cleanup);
+    document.title = previousTitle;
+    if (printRoot.parentNode) printRoot.parentNode.removeChild(printRoot);
+    if (printStyle.parentNode) printStyle.parentNode.removeChild(printStyle);
+  };
+
+  window.addEventListener('beforeprint', onBeforePrint);
+  window.addEventListener('afterprint', cleanup);
+
+  let inIframe = false;
+  try {
+    inIframe = window.self !== window.top;
+  } catch {
+    inIframe = true;
+  }
+
+  window.print();
+
+  // In sandboxed iframes where window.print() is silently suppressed, beforeprint never fires synchronously
+  if (inIframe && !beforePrintFired) {
+    window.setTimeout(cleanup, 300);
+    return false;
+  }
+
+  window.setTimeout(cleanup, 60_000);
+  return true;
+}
+
+/**
+ * Generates and downloads a crisp 300-DPI ISO A5 landscape welcome-kit PNG (2480 × 1748 px,
+ * exact 5 mm margins) mirroring the tourist-office print layout — reliable even inside
+ * embedded previews/webviews where window.print() is suppressed.
+ */
+export async function downloadValbrumeItineraryA5WelcomePng(
+  svgElement: SVGSVGElement,
+  route: ValbrumeRouteResult,
+  mapData: ValbrumeMapData
+): Promise<void> {
+  // Exact ISO A5 landscape at 300 DPI (210 mm × 148 mm)
+  const CANVAS_W = 2480;
+  const CANVAS_H = 1748;
+  const MM = CANVAS_W / 210; // ~11.81 px/mm
+  const MARGIN = Math.round(5 * MM); // 5 mm
+  const INNER_X = MARGIN;
+  const INNER_Y = MARGIN;
+  const INNER_W = CANVAS_W - MARGIN * 2;
+  const INNER_H = CANVAS_H - MARGIN * 2;
+
+  const formattedDistance =
+    route.distanceMeters >= 1000
+      ? `${(route.distanceMeters / 1000).toFixed(2).replace('.', ',')} km`
+      : `${route.distanceMeters} m`;
+  const formattedDuration = `~${route.walkingMinutes} min`;
+  const originDisplay = formatItineraryOriginLabel(route.origin.label);
+  const destinationDisplay = formatItineraryDestinationLabel(route.destination.label);
+
+  const HEADER_H = Math.round(18.5 * MM);
+  const FOOTER_H = Math.round(5 * MM);
+  const GAP = Math.round(1.9 * MM);
+  const useUltraCompactSteps = route.steps.length > 8;
+  const STEPS_MIN_H = Math.round((useUltraCompactSteps ? 21 : 17.5) * MM);
+
+  const mapBoxX = INNER_X + Math.round(2 * MM);
+  const mapBoxW = INNER_W - Math.round(4 * MM);
+  const mapBoxY = INNER_Y + Math.round(2 * MM) + HEADER_H + GAP;
+  const mapBoxH = INNER_H - Math.round(3.5 * MM) - HEADER_H - GAP - GAP - STEPS_MIN_H - GAP - FOOTER_H;
+  const targetMapAspect = mapBoxW / Math.max(1, mapBoxH);
+
+  const { clone, vb } = buildEnhancedItinerarySvgClone(svgElement, route, mapData, {
+    targetMapAspect,
+    idPrefix: 'vroute-a5png-',
+  });
+  await inlineSvgExternalImages(clone);
+
+  const mapRenderW = Math.max(1800, Math.round(mapBoxW));
+  const mapRenderH = Math.round((mapRenderW * vb.h) / vb.w);
+  clone.setAttribute('width', String(mapRenderW));
+  clone.setAttribute('height', String(mapRenderH));
+
+  const serializer = new XMLSerializer();
+  const svgString = `<?xml version="1.0" encoding="UTF-8"?>\n${serializer.serializeToString(clone)}`;
+  const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+  const svgUrl = URL.createObjectURL(svgBlob);
+
+  // Optional coat of arms image (only shown if explicitly published by the user)
+  let crestImg: HTMLImageElement | null = null;
+  if (isSafeImageUrl(mapData.meta.coatOfArmsUrl)) {
+    crestImg = await new Promise<HTMLImageElement | null>((resolve) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = mapData.meta.coatOfArmsUrl!;
+    });
+  }
+
+  try {
+    const mapImg = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const image = new Image();
+      image.decoding = 'async';
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error('Impossible de générer le rendu du plan en PNG.'));
+      image.src = svgUrl;
+    });
+
+    const canvas = document.createElement('canvas');
+    canvas.width = CANVAS_W;
+    canvas.height = CANVAS_H;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Contexte graphique indisponible pour la génération PNG.');
+    }
+
+    const SANS = "'Plus Jakarta Sans', 'Jost', 'Helvetica Neue', Arial, sans-serif";
+    const SERIF = "'Fraunces', Georgia, 'Times New Roman', serif";
+
+    // Outer white sheet & Valbrume parchment card with exact 5 mm margin
+    ctx.fillStyle = '#F6F1E5';
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+    ctx.fillStyle = '#F6F1E5';
+    ctx.fillRect(INNER_X, INNER_Y, INNER_W, INNER_H);
+    ctx.strokeStyle = '#B5A387';
+    ctx.lineWidth = Math.max(2, Math.round(0.45 * MM));
+    ctx.strokeRect(INNER_X, INNER_Y, INNER_W, INNER_H);
+
+    // 1. Header Band
+    const hx = mapBoxX;
+    const hy = INNER_Y + Math.round(2 * MM);
+    const hw = mapBoxW;
+    const hh = HEADER_H;
+    drawRoundedRectPath(ctx, hx, hy, hw, hh, Math.round(1.6 * MM));
+    ctx.fillStyle = '#FAF6EC';
+    ctx.fill();
+    ctx.strokeStyle = '#CBBBA0';
+    ctx.lineWidth = Math.max(2, Math.round(0.35 * MM));
+    ctx.stroke();
+
+    // Coat of arms / crest (only when published)
+    const crestH = Math.round(11.6 * MM);
+    const crestW = Math.round(10.6 * MM);
+    const crestX = hx + Math.round(3 * MM);
+    const crestY = hy + Math.round((hh - crestH) / 2);
+    if (crestImg) {
+      ctx.drawImage(crestImg, crestX, crestY, crestW, crestH);
+    }
+
+    // KPI boxes (right side)
+    const kpiH = Math.round(12.2 * MM);
+    const kpiY = hy + Math.round((hh - kpiH) / 2);
+    const kpiGap = Math.round(2.2 * MM);
+    const kpiDurW = Math.round(29 * MM);
+    const kpiDistW = Math.round(29 * MM);
+    const distX = hx + hw - Math.round(2.8 * MM) - kpiDistW;
+    const durX = distX - kpiGap - kpiDurW;
+
+    const drawKpi = (bx: number, bw: number, bg: string, border: string, lbl: string, val: string) => {
+      drawRoundedRectPath(ctx, bx, kpiY, bw, kpiH, Math.round(1.4 * MM));
+      ctx.fillStyle = bg;
+      ctx.fill();
+      ctx.strokeStyle = border;
+      ctx.lineWidth = Math.max(1.5, Math.round(0.35 * MM));
+      ctx.stroke();
+
+      ctx.fillStyle = '#5F5347';
+      ctx.font = `700 ${Math.round(2.0 * MM)}px ${SANS}`;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillText(lbl, bx + bw - Math.round(2.6 * MM), kpiY + Math.round(4.6 * MM));
+
+      ctx.fillStyle = '#1D3B31';
+      ctx.font = `800 ${Math.round(3.85 * MM)}px ${SANS}`;
+      ctx.fillText(val, bx + bw - Math.round(2.6 * MM), kpiY + Math.round(9.8 * MM));
+      ctx.textAlign = 'left';
+    };
+
+    drawKpi(durX, kpiDurW, '#EEF6F3', '#B4C8BE', 'DURÉE ESTIMÉE', formattedDuration);
+    drawKpi(distX, kpiDistW, '#FAF6EE', '#D5C6AA', 'DISTANCE TOTALE', formattedDistance);
+
+    // Title & Endpoints
+    const tx = crestImg ? crestX + crestW + Math.round(2.8 * MM) : hx + Math.round(3.2 * MM);
+    const maxTitleW = Math.max(200, durX - tx - Math.round(3.5 * MM));
+
+    ctx.fillStyle = '#7A2334';
+    ctx.font = `700 ${Math.round(2.15 * MM)}px ${SANS}`;
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText('BUREAU DU TOURISME · COMMUNE DE VALBRUME', tx, hy + Math.round(4.7 * MM));
+
+    ctx.fillStyle = '#1D3B31';
+    ctx.font = `800 ${Math.round(4.7 * MM)}px ${SERIF}`;
+    ctx.fillText('Votre itinéraire', tx, hy + Math.round(10.1 * MM));
+
+    // Endpoints line: A Départ · B Arrivée
+    const epY = hy + Math.round(14.8 * MM);
+    const epR = Math.round(1.9 * MM);
+    const drawEndpointInline = (startX: number, letter: 'A' | 'B', bg: string, label: string, val: string, maxW: number): number => {
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.arc(startX + epR, epY - Math.round(0.9 * MM), epR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `800 ${Math.round(2.1 * MM)}px ${SANS}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(letter, startX + epR, epY - Math.round(0.8 * MM));
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+
+      const curX = startX + epR * 2 + Math.round(1.2 * MM);
+      ctx.font = `700 ${Math.round(2.6 * MM)}px ${SANS}`;
+      ctx.fillStyle = '#2E2620';
+      const lblW = ctx.measureText(`${label} `).width;
+      ctx.fillText(`${label} `, curX, epY);
+
+      ctx.font = `500 ${Math.round(2.6 * MM)}px ${SANS}`;
+      const [clippedVal] = wrapCanvasText(ctx, val, Math.max(80, maxW - epR * 2 - Math.round(1.2 * MM) - lblW), 1);
+      ctx.fillText(clippedVal, curX + lblW, epY);
+      return curX + lblW + ctx.measureText(clippedVal).width;
+    };
+
+    const afterA = drawEndpointInline(tx, 'A', '#21463A', 'Départ :', originDisplay, maxTitleW * 0.44);
+    const startB = afterA + Math.round(3.6 * MM);
+    drawEndpointInline(startB, 'B', '#B82E3D', 'Arrivée :', destinationDisplay, Math.max(120, tx + maxTitleW - startB));
+
+    // 2. Centered Full-Width Vector Map Frame (1:1 aspect ratio, zero distortion)
+    drawRoundedRectPath(ctx, mapBoxX, mapBoxY, mapBoxW, mapBoxH, Math.round(1.6 * MM));
+    ctx.fillStyle = '#F6F1E5';
+    ctx.fill();
+
+    ctx.save();
+    drawRoundedRectPath(ctx, mapBoxX, mapBoxY, mapBoxW, mapBoxH, Math.round(1.6 * MM));
+    ctx.clip();
+
+    const aspect = vb.w / vb.h;
+    let drawW = mapBoxW;
+    let drawH = drawW / aspect;
+    if (drawH > mapBoxH) {
+      drawH = mapBoxH;
+      drawW = drawH * aspect;
+    }
+    const drawX = mapBoxX + (mapBoxW - drawW) / 2;
+    const drawY = mapBoxY + (mapBoxH - drawH) / 2;
+    ctx.drawImage(mapImg, drawX, drawY, drawW, drawH);
+
+    // Subtle North + Scale badge inside bottom-right of map
+    const badgeText = `↑ Nord · Échelle ${mapData.meta.scaleLabel || '100 m'}`;
+    ctx.font = `700 ${Math.round(2.1 * MM)}px ${SANS}`;
+    const bTextW = ctx.measureText(badgeText).width;
+    const bPadX = Math.round(2 * MM);
+    const bH = Math.round(4.6 * MM);
+    const bW = bTextW + bPadX * 2;
+    const bX = mapBoxX + mapBoxW - bW - Math.round(1.9 * MM);
+    const bY = mapBoxY + mapBoxH - bH - Math.round(1.7 * MM);
+    drawRoundedRectPath(ctx, bX, bY, bW, bH, Math.round(1.0 * MM));
+    ctx.fillStyle = 'rgba(250, 246, 236, 0.92)';
+    ctx.fill();
+    ctx.strokeStyle = '#B8A689';
+    ctx.lineWidth = Math.max(1.5, Math.round(0.3 * MM));
+    ctx.stroke();
+    ctx.fillStyle = '#5F5347';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(badgeText, bX + bPadX, bY + bH / 2 + 1);
+    ctx.restore();
+
+    drawRoundedRectPath(ctx, mapBoxX, mapBoxY, mapBoxW, mapBoxH, Math.round(1.6 * MM));
+    ctx.strokeStyle = '#B5A387';
+    ctx.lineWidth = Math.max(2, Math.round(0.4 * MM));
+    ctx.stroke();
+
+    // 3. Compact Steps Strip Below Map
+    const sx = mapBoxX;
+    const sy = mapBoxY + mapBoxH + GAP;
+    const sw = mapBoxW;
+    const sh = STEPS_MIN_H;
+    drawRoundedRectPath(ctx, sx, sy, sw, sh, Math.round(1.6 * MM));
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
+    ctx.strokeStyle = '#CBBBA0';
+    ctx.lineWidth = Math.max(2, Math.round(0.35 * MM));
+    ctx.stroke();
+
+    ctx.fillStyle = '#21463A';
+    ctx.font = `800 ${Math.round(2.1 * MM)}px ${SANS}`;
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText('ÉTAPES DE VOTRE PARCOURS À PIED', sx + Math.round(2.6 * MM), sy + Math.round(4.6 * MM));
+
+    const chipFont = Math.round((useUltraCompactSteps ? 2.25 : 2.45) * MM);
+    const chipH = Math.round((useUltraCompactSteps ? 4.9 : 5.5) * MM);
+    const chipGapX = Math.round(1.8 * MM);
+    const chipGapY = Math.round(1.2 * MM);
+    const arrowW = Math.round(2.6 * MM);
+    let cx = sx + Math.round(2.6 * MM);
+    let cy = sy + Math.round(6.6 * MM);
+    const maxRight = sx + sw - Math.round(2.6 * MM);
+    const maxBottom = sy + sh - Math.round(1.4 * MM);
+
+    if (route.steps.length === 0) {
+      ctx.fillStyle = '#2E2620';
+      ctx.font = `600 ${chipFont}px ${SANS}`;
+      ctx.textBaseline = 'middle';
+      ctx.fillText(
+        `Trajet direct entre ${originDisplay} et ${destinationDisplay}.`,
+        cx,
+        cy + chipH / 2
+      );
+    } else {
+      const shownSteps = route.steps.slice(0, 16);
+      for (let i = 0; i < shownSteps.length; i += 1) {
+        const step = shownSteps[i];
+        const numTxt = `${i + 1}. `;
+        const nameTxt = step.isConnector ? 'Passage piéton' : step.streetName;
+        const distTxt = ` (${step.distanceMeters} m)`;
+
+        ctx.font = `800 ${chipFont}px ${SANS}`;
+        const wNum = ctx.measureText(numTxt).width;
+        ctx.font = `600 ${chipFont}px ${SANS}`;
+        const wName = ctx.measureText(nameTxt).width;
+        ctx.font = `700 ${chipFont}px ${SANS}`;
+        const wDist = ctx.measureText(distTxt).width;
+        const pad = Math.round(1.6 * MM);
+        const chipW = wNum + wName + wDist + pad * 2;
+        const neededArrow = i > 0 ? arrowW + chipGapX : 0;
+
+        if (cx + neededArrow + chipW > maxRight) {
+          cx = sx + Math.round(2.6 * MM);
+          cy += chipH + chipGapY;
+          if (cy + chipH > maxBottom) {
+            const leftCount = route.steps.length - i;
+            ctx.fillStyle = '#5F5347';
+            ctx.font = `700 ${chipFont}px ${SANS}`;
+            ctx.textBaseline = 'middle';
+            ctx.fillText(`+ ${leftCount} étape(s)`, cx, cy - chipGapY / 2);
+            break;
+          }
+        } else if (i > 0) {
+          ctx.fillStyle = '#B5A387';
+          ctx.font = `700 ${chipFont}px ${SANS}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('→', cx + arrowW / 2, cy + chipH / 2);
+          ctx.textAlign = 'left';
+          cx += arrowW + chipGapX;
+        }
+
+        drawRoundedRectPath(ctx, cx, cy, chipW, chipH, Math.round(0.9 * MM));
+        ctx.fillStyle = '#FAF6EE';
+        ctx.fill();
+        ctx.strokeStyle = '#DFD4BE';
+        ctx.lineWidth = Math.max(1, Math.round(0.25 * MM));
+        ctx.stroke();
+
+        ctx.textBaseline = 'middle';
+        const textY = cy + chipH / 2 + 1;
+        let txChip = cx + pad;
+        ctx.font = `800 ${chipFont}px ${SANS}`;
+        ctx.fillStyle = '#7A2334';
+        ctx.fillText(numTxt, txChip, textY);
+        txChip += wNum;
+
+        ctx.font = `600 ${chipFont}px ${SANS}`;
+        ctx.fillStyle = '#2E2620';
+        ctx.fillText(nameTxt, txChip, textY);
+        txChip += wName;
+
+        ctx.font = `700 ${chipFont}px ${SANS}`;
+        ctx.fillStyle = '#5F5347';
+        ctx.fillText(distTxt, txChip, textY);
+
+        cx += chipW + chipGapX;
+      }
+    }
+
+    // 4. Footer
+    const fy = INNER_Y + INNER_H - Math.round(2.4 * MM);
+    ctx.font = `600 ${Math.round(2.1 * MM)}px ${SANS}`;
+    ctx.fillStyle = '#6F6255';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillText('Kit de bienvenue des résidents — Commune de Valbrume', mapBoxX, fy);
+    ctx.textAlign = 'right';
+    ctx.fillText('© Sticky & Kawaii — stickyandkawaii.eu', mapBoxX + mapBoxW, fy);
+    ctx.textAlign = 'left';
+
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (b) => {
+          if (b) resolve(b);
+          else reject(new Error('Échec de la création du fichier PNG.'));
+        },
+        'image/png',
+        1
+      );
+    });
+
+    const downloadUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = downloadUrl;
+    link.download = `itineraire-${sanitizeFilenameSlug(destinationDisplay)}-A5.png`;
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    window.setTimeout(() => {
+      if (link.parentNode) link.parentNode.removeChild(link);
+      URL.revokeObjectURL(downloadUrl);
+    }, 2000);
+  } finally {
+    URL.revokeObjectURL(svgUrl);
+  }
+}
+

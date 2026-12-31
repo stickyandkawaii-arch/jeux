@@ -3,10 +3,13 @@ import {
   Banknote,
   Calendar,
   Check,
+  Eye,
   Gift,
   Loader2,
+  Mail,
   MapPin,
   Search,
+  Trophy,
   UserCheck,
   UserPlus,
   X,
@@ -17,16 +20,20 @@ import {
   ShopCustomerProfile,
   ShopStoreSettings,
   ShopSubscription,
+  ShopSubscriptionGiftReason,
   ShopSubscriptionPlanType,
 } from '../../types';
 import { DEFAULT_MAIL_CLUB_SETTINGS } from '../../data/defaultMailClubSettings';
 import { formatPriceCents } from '../../data/defaultShopSettings';
+import { DEFAULT_EMAIL_TEMPLATES } from '../../data/defaultLegalContent';
 import {
   addMonthsToMonthKey,
   formatMonthKeyLabel,
   getCurrentMonthKey,
 } from '../../utils/mailClubExclusivesService';
 import {
+  GIFT_REASON_OPTIONS,
+  getGiftReasonMetadata,
   parseFormulaPriceCents,
   buildSubscriptionEmailVariables,
   sendShopTemplateEmail,
@@ -35,6 +42,7 @@ import { replaceVisiteurWithVoyageur } from '../../utils/mailClubEdition';
 
 interface ShopAdminManualSubscriptionModalProps {
   customers: ShopCustomerProfile[];
+  initialCustomer?: ShopCustomerProfile | null;
   mailClubSettings?: MailClubPageSettings;
   storeSettings: ShopStoreSettings;
   onSaveSubscription: (sub: ShopSubscription) => Promise<void> | void;
@@ -59,6 +67,7 @@ function getEndOfMonthMs(monthKey: string): number {
 
 export const ShopAdminManualSubscriptionModal: React.FC<ShopAdminManualSubscriptionModalProps> = ({
   customers,
+  initialCustomer = null,
   mailClubSettings,
   storeSettings,
   onSaveSubscription,
@@ -79,34 +88,58 @@ export const ShopAdminManualSubscriptionModal: React.FC<ShopAdminManualSubscript
   const nextMonthKey = addMonthsToMonthKey(currentMonthKey, 1);
   const afterNextMonthKey = addMonthsToMonthKey(currentMonthKey, 2);
 
+  const initialFull = initialCustomer
+    ? (initialCustomer.fullName || `${initialCustomer.firstName || ''} ${initialCustomer.lastName || ''}`).trim()
+    : '';
+  const initialParts = initialFull ? initialFull.split(/\s+/) : [];
+
   const [mode, setMode] = useState<AttributionMode>('gift');
   const [customerMode, setCustomerMode] = useState<CustomerSourceMode>(
-    customers.length > 0 ? 'existing' : 'new'
+    initialCustomer || customers.length > 0 ? 'existing' : 'new'
   );
   const [customerSearch, setCustomerSearch] = useState('');
-  const [selectedCustomerId, setSelectedCustomerId] = useState<string>('');
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string>(initialCustomer?.id || '');
 
   // Editable customer / shipping details (prefilled when picking existing customer)
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
-  const [addressLine1, setAddressLine1] = useState('');
-  const [addressLine2, setAddressLine2] = useState('');
-  const [postalCode, setPostalCode] = useState('');
-  const [city, setCity] = useState('');
-  const [countryCode, setCountryCode] = useState('FR');
+  const [firstName, setFirstName] = useState(
+    initialCustomer?.firstName || initialParts[0] || ''
+  );
+  const [lastName, setLastName] = useState(
+    initialCustomer?.lastName || (initialParts.length > 1 ? initialParts.slice(1).join(' ') : '')
+  );
+  const [email, setEmail] = useState(initialCustomer?.email || '');
+  const [phone, setPhone] = useState(
+    initialCustomer?.phone || initialCustomer?.shippingAddress?.phone || ''
+  );
+  const [addressLine1, setAddressLine1] = useState(
+    initialCustomer?.shippingAddress?.addressLine1 || ''
+  );
+  const [addressLine2, setAddressLine2] = useState(
+    initialCustomer?.shippingAddress?.addressLine2 || ''
+  );
+  const [postalCode, setPostalCode] = useState(initialCustomer?.shippingAddress?.postalCode || '');
+  const [city, setCity] = useState(initialCustomer?.shippingAddress?.city || '');
+  const [countryCode, setCountryCode] = useState(
+    initialCustomer?.shippingAddress?.countryCode || 'FR'
+  );
 
   // Formula & duration
   const [formulaId, setFormulaId] = useState<string>(formulas[0]?.id || 'formula-voyageur');
   const [durationOption, setDurationOption] = useState<DurationOption>('1');
   const [startMonthKey, setStartMonthKey] = useState<string>(nextMonthKey);
 
+  // Gift reason & personal message
+  const [giftReason, setGiftReason] = useState<ShopSubscriptionGiftReason>('off_site_subscriber');
+  const [giftPersonalMessage, setGiftPersonalMessage] = useState<string>('');
+  const [showEmailPreview, setShowEmailPreview] = useState<boolean>(false);
+  const [customSubject, setCustomSubject] = useState<string>('');
+  const [customBody, setCustomBody] = useState<string>('');
+
   // Cash tracking (excluded from CA by default)
   const [excludeFromRevenue, setExcludeFromRevenue] = useState<boolean>(true);
   const [cashAmountInput, setCashAmountInput] = useState<string>('');
   const [adminNotes, setAdminNotes] = useState<string>('');
-  const [sendWelcomeEmail, setSendWelcomeEmail] = useState<boolean>(false);
+  const [sendWelcomeEmail, setSendWelcomeEmail] = useState<boolean>(true);
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -153,9 +186,12 @@ export const ShopAdminManualSubscriptionModal: React.FC<ShopAdminManualSubscript
     if (nextMode === 'gift') {
       setExcludeFromRevenue(true);
       setCashAmountInput('');
+      setSendWelcomeEmail(true);
     } else {
       // Cash subscribers in town are often ongoing monthly without a card, and excluded from online CA by default
       setExcludeFromRevenue(true);
+      setSendWelcomeEmail(false);
+      setShowEmailPreview(false);
       if (!cashAmountInput && selectedFormula) {
         const base = parseFormulaPriceCents(selectedFormula);
         setCashAmountInput((base / 100).toFixed(2).replace('.', ','));
@@ -169,6 +205,40 @@ export const ShopAdminManualSubscriptionModal: React.FC<ShopAdminManualSubscript
     !isOngoing && durationNum ? addMonthsToMonthKey(startMonthKey, durationNum - 1) : '';
   const startMonthLabel = formatMonthKeyLabel(startMonthKey);
   const endMonthLabel = endMonthKey ? formatMonthKeyLabel(endMonthKey) : '';
+
+  const activeGiftMeta = useMemo(() => getGiftReasonMetadata(giftReason), [giftReason]);
+  const giftDurationLabel = isOngoing
+    ? 'Accès continu (sans date de fin)'
+    : `${durationNum || 1} mois`;
+  const giftPeriodLabel = isOngoing
+    ? `À partir de ${startMonthLabel}`
+    : endMonthLabel && endMonthLabel !== startMonthLabel
+    ? `De ${startMonthLabel} à ${endMonthLabel}`
+    : startMonthLabel;
+
+  const baseGiftTemplate =
+    storeSettings.companySettings?.emailTemplates?.subscription_gifted ||
+    DEFAULT_EMAIL_TEMPLATES.subscription_gifted;
+
+  const fillPreviewVars = (raw: string) => {
+    const prenom = firstName.trim() || 'toi';
+    const personalLine = giftPersonalMessage.trim()
+      ? `Petit mot de l'atelier : « ${giftPersonalMessage.trim()} »`
+      : '';
+    return raw
+      .replace(/\{prenom\}/g, prenom)
+      .replace(/\{formule\}/g, selectedFormula?.name || 'Formule Mail Club')
+      .replace(/\{duree_offerte\}/g, giftDurationLabel)
+      .replace(/\{periode_couverte\}/g, giftPeriodLabel)
+      .replace(/\{motif_cadeau\}/g, activeGiftMeta.emailSentence)
+      .replace(/\{message_perso\}/g, personalLine)
+      .replace(/\{numero_abonnement\}/g, 'MC-OFFERT-...')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  };
+
+  const effectiveGiftSubjectPreview = customSubject.trim() || fillPreviewVars(baseGiftTemplate.subject);
+  const effectiveGiftBodyPreview = customBody.trim() || fillPreviewVars(baseGiftTemplate.body);
 
   const parsedCashCents = useMemo(() => {
     if (mode === 'gift') return 0;
@@ -255,12 +325,12 @@ export const ShopAdminManualSubscriptionModal: React.FC<ShopAdminManualSubscript
         : getEndOfMonthMs(endMonthKey || startMonthKey);
 
       const defaultNote = isGifted
-        ? `Abonnement offert (${isOngoing ? 'continu' : `${durationNum} mois`}) — exclu du CA.`
+        ? `Abonnement offert (${activeGiftMeta.badgeLabel} · ${isOngoing ? 'continu' : `${durationNum} mois`}) — exclu du CA.`
         : `Abonné espèces / sans CB (${isOngoing ? 'mensuel continu' : `${durationNum} mois`})${
             finalExcludeFromRevenue ? ' — exclu du CA en ligne' : ''
           }.`;
 
-      const newSub: ShopSubscription = {
+      let newSub: ShopSubscription = {
         id: subId,
         subscriptionNumber: subNumber,
         formulaId: selectedFormula?.id || formulaId,
@@ -269,7 +339,7 @@ export const ShopAdminManualSubscriptionModal: React.FC<ShopAdminManualSubscript
         baseAmountCents: finalAmountCents,
         shippingCents: 0,
         shippingLabel: isGifted
-          ? 'Abonnement offert (hors CA)'
+          ? `Abonnement offert — ${activeGiftMeta.badgeLabel} (hors CA)`
           : 'Règlement espèces / remise locale (sans CB)',
         currency,
         interval: isOngoing ? 'month' : 'one_time',
@@ -294,6 +364,10 @@ export const ShopAdminManualSubscriptionModal: React.FC<ShopAdminManualSubscript
         },
         paymentProvider: isGifted ? 'gift' : 'cash',
         isGifted,
+        ...(isGifted ? { giftReason } : {}),
+        ...(isGifted && giftPersonalMessage.trim()
+          ? { giftPersonalMessage: giftPersonalMessage.trim() }
+          : {}),
         excludeFromRevenue: finalExcludeFromRevenue,
         mandateAcceptedAt: now,
         startedAt: now,
@@ -316,21 +390,32 @@ export const ShopAdminManualSubscriptionModal: React.FC<ShopAdminManualSubscript
         updatedAt: now,
       };
 
-      await onSaveSubscription(newSub);
-
+      let emailSent = false;
       if (sendWelcomeEmail) {
-        await sendShopTemplateEmail({
+        const mailRes = await sendShopTemplateEmail({
           settings: storeSettings,
-          templateKey: 'subscription_confirmed',
+          templateKey: isGifted ? 'subscription_gifted' : 'subscription_confirmed',
           to: cleanEmail,
           variables: buildSubscriptionEmailVariables(newSub),
+          ...(isGifted && customSubject.trim() ? { subjectOverride: customSubject.trim() } : {}),
+          ...(isGifted && customBody.trim() ? { bodyOverride: customBody.trim() } : {}),
           isTest: false,
-        }).catch(() => {});
+        }).catch(() => ({ sent: false }));
+        emailSent = Boolean(mailRes?.sent);
+        if (isGifted && emailSent) {
+          newSub = { ...newSub, giftAnnouncementSentAt: now };
+        }
       }
+
+      await onSaveSubscription(newSub);
 
       showToast(
         isGifted
-          ? `Abonnement offert créé pour ${fullName} (${isOngoing ? 'continu' : `${durationNum} mois`}, hors CA) !`
+          ? sendWelcomeEmail
+            ? emailSent
+              ? `Abonnement offert créé et e-mail d’annonce envoyé à ${fullName} !`
+              : `Abonnement offert créé pour ${fullName} (vérifie la configuration SMTP/Brevo pour l’e-mail).`
+            : `Abonnement offert créé pour ${fullName} (${isOngoing ? 'continu' : `${durationNum} mois`}, hors CA) !`
           : `Abonné espèces ajouté pour ${fullName} (sans CB) !`
       );
       onClose();
@@ -725,11 +810,70 @@ export const ShopAdminManualSubscriptionModal: React.FC<ShopAdminManualSubscript
             </div>
           </div>
 
-          {/* 4. Optional notes & welcome email */}
+          {/* 4. Gift reason, personal message & announcement email */}
           <div className="space-y-3 pt-2 border-t border-[#EFE8DC]">
+            {mode === 'gift' && (
+              <div className="space-y-2.5">
+                <span className="block text-xs font-bold text-[#1E1B18]">
+                  4. Motif de l’accès offert (précisé dans l’e-mail envoyé au client)
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {GIFT_REASON_OPTIONS.map((opt) => {
+                    const active = giftReason === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setGiftReason(opt.id)}
+                        className={`p-3 rounded-xl border text-left transition-all cursor-pointer space-y-1 ${
+                          active
+                            ? 'bg-[#FFF7F5] border-[#B82E3D] ring-2 ring-[#B82E3D]/15'
+                            : 'bg-white border-[#E5DDD0] hover:bg-[#FAF7F2]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-[#1E1B18]">
+                          {opt.id === 'contest_prize' ? (
+                            <Trophy className="w-3.5 h-3.5 text-[#C99A3B] shrink-0" />
+                          ) : opt.id === 'off_site_subscriber' ? (
+                            <UserCheck className="w-3.5 h-3.5 text-[#21463A] shrink-0" />
+                          ) : (
+                            <Gift className="w-3.5 h-3.5 text-[#B82E3D] shrink-0" />
+                          )}
+                          <span>{opt.label}</span>
+                        </div>
+                        <p className="text-[11px] text-[#5C534A] leading-snug">
+                          {opt.description}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-[#37322D]">
+                    Message personnalisé inclus dans l’e-mail (facultatif)
+                  </span>
+                  <textarea
+                    rows={2}
+                    maxLength={1000}
+                    value={giftPersonalMessage}
+                    onChange={(e) => setGiftPersonalMessage(e.target.value)}
+                    placeholder={
+                      giftReason === 'contest_prize'
+                        ? 'Ex : Bravo pour ta victoire au concours de Noël !'
+                        : giftReason === 'off_site_subscriber'
+                        ? 'Ex : Comme tu es déjà abonné(e) en direct, voici ton accès offert au site !'
+                        : 'Ex : Merci infiniment pour ton soutien !'
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-white text-xs text-[#1E1B18] resize-none"
+                  />
+                </label>
+              </div>
+            )}
+
             <label className="block space-y-1">
               <span className="text-xs font-semibold text-[#37322D]">
-                Note interne (facultatif)
+                Note interne (non visible par le client · facultatif)
               </span>
               <input
                 type="text"
@@ -738,22 +882,78 @@ export const ShopAdminManualSubscriptionModal: React.FC<ShopAdminManualSubscript
                 onChange={(e) => setAdminNotes(e.target.value)}
                 placeholder={
                   mode === 'gift'
-                    ? 'Ex : Abonnement offert gagnante concours / remerciement'
+                    ? 'Ex : Gagnante jeu concours Instagram / abonnée Patreon'
                     : 'Ex : Abonnée en ville — paiement espèces en main propre'
                 }
                 className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-white text-xs text-[#1E1B18]"
               />
             </label>
 
-            <label className="inline-flex items-center gap-2 text-xs text-[#5C534A] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={sendWelcomeEmail}
-                onChange={(e) => setSendWelcomeEmail(e.target.checked)}
-                className="rounded accent-[#21463A] w-4 h-4 cursor-pointer"
-              />
-              <span>Envoyer un e-mail de bienvenue Mail Club au bénéficiaire</span>
-            </label>
+            <div className="rounded-xl border border-[#E5DDD0] bg-[#FAF7F2] p-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#1E1B18] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={sendWelcomeEmail}
+                    onChange={(e) => setSendWelcomeEmail(e.target.checked)}
+                    className="rounded accent-[#21463A] w-4 h-4 cursor-pointer"
+                  />
+                  <Mail className="w-3.5 h-3.5 text-[#21463A] shrink-0" />
+                  <span>
+                    {mode === 'gift'
+                      ? 'Envoyer l’e-mail d’annonce au bénéficiaire (formule, durée & motif)'
+                      : 'Envoyer un e-mail de bienvenue Mail Club au bénéficiaire'}
+                  </span>
+                </label>
+                {mode === 'gift' && sendWelcomeEmail && (
+                  <button
+                    type="button"
+                    onClick={() => setShowEmailPreview((prev) => !prev)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-[#D6CEC2] hover:bg-[#EEF6F3] text-[11px] font-bold text-[#21463A] cursor-pointer"
+                  >
+                    <Eye className="w-3 h-3" />
+                    <span>{showEmailPreview ? 'Masquer l’aperçu' : 'Aperçu / modifier'}</span>
+                  </button>
+                )}
+              </div>
+
+              {mode === 'gift' && sendWelcomeEmail && showEmailPreview && (
+                <div className="space-y-2 pt-2 border-t border-[#E5DDD0]">
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-bold text-[#5C534A]">
+                      Objet de l’e-mail (modifiable pour cet envoi)
+                    </span>
+                    <input
+                      type="text"
+                      value={customSubject}
+                      onChange={(e) => setCustomSubject(e.target.value)}
+                      placeholder={effectiveGiftSubjectPreview}
+                      className="w-full px-3 py-1.5 rounded-lg border border-[#D6CEC2] bg-white text-xs text-[#1E1B18]"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-bold text-[#5C534A]">
+                      Contenu de l’e-mail (laisser vide pour utiliser le texte pré-rempli ci-dessous)
+                    </span>
+                    <textarea
+                      rows={6}
+                      value={customBody}
+                      onChange={(e) => setCustomBody(e.target.value)}
+                      placeholder={effectiveGiftBodyPreview}
+                      className="w-full px-3 py-2 rounded-lg border border-[#D6CEC2] bg-white text-xs text-[#1E1B18] leading-relaxed"
+                    />
+                  </label>
+                  {!customBody.trim() && (
+                    <div className="p-2.5 rounded-lg bg-white border border-[#E5DDD0] text-[11px] text-[#37322D] whitespace-pre-wrap leading-relaxed max-h-40 overflow-y-auto">
+                      <p className="font-bold text-[#21463A] mb-1">
+                        Objet : {effectiveGiftSubjectPreview}
+                      </p>
+                      {effectiveGiftBodyPreview}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Footer Buttons */}

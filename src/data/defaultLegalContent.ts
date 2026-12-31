@@ -295,6 +295,33 @@ Merci infiniment d'avoir fait partie du Mail Club Sticky, et j'espère te retrou
 Avec toute mon affection,
 Sticky & Kawaii`,
   },
+  subscription_gifted: {
+    key: 'subscription_gifted',
+    label: 'Mail Club offert (annonce d’accès offert / concours / abonné hors site)',
+    enabled: true,
+    subject: 'Surprise ! Ton accès Mail Club ({formule}) est offert ✨ · Sticky & Kawaii',
+    body: `Coucou {prenom},
+
+J’ai une super nouvelle pour toi : je viens de t’offrir un accès au Mail Club Sticky !
+
+{motif_cadeau}
+
+{message_perso}
+
+Récapitulatif de ton accès offert ({numero_abonnement}) :
+- Formule offerte : {formule}
+- Durée : {duree_offerte}
+- Période couverte : {periode_couverte}
+- Tarif : 0,00 € (aucune carte bancaire requise, aucun prélèvement)
+
+Ton espace abonné(e) est immédiatement actif sur le site :
+- Mon Espace Client : https://stickyandkawaii.eu/mon-compte
+- Bureau de Poste Sticky : https://stickyandkawaii.eu/poste
+- Exclusifs Mail Club : https://stickyandkawaii.eu/mailclub
+
+Merci infiniment pour ta confiance et profite bien de cette surprise !
+Sticky & Kawaii`,
+  },
   review_request_7d: {
     key: 'review_request_7d',
     label: 'Demande d’avis produit (7 jours après commande livrée)',
@@ -664,6 +691,12 @@ const EMAIL_TEMPLATE_THEME_META: Record<
     title: 'Ton abonnement touche à sa fin, continue l’aventure !',
     ctaLabel: '💌 Prolonger mon abonnement Mail Club',
     ctaUrl: 'https://stickyandkawaii.eu/mailclub',
+  },
+  subscription_gifted: {
+    badge: '🎁 Mail Club Sticky · Accès offert',
+    title: 'Bonne nouvelle : ton accès Mail Club est activé !',
+    ctaLabel: '📮 Découvrir mon Espace Abonné(e)',
+    ctaUrl: 'https://stickyandkawaii.eu/mon-compte',
   },
   review_request_7d: {
     badge: '⭐ Ton avis compte pour l’atelier',

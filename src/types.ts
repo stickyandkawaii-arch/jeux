@@ -1843,6 +1843,7 @@ export type ShopEmailTemplateKey =
   | 'payment_failed_admin'
   | 'subscription_cancelled'
   | 'subscription_continue_adventure'
+  | 'subscription_gifted'
   | 'review_request_7d'
   | 'wishlist_santa_other'
   | 'wishlist_santa_self'
@@ -2559,6 +2560,11 @@ export type ShopSubscriptionPlanType =
   | 'fixed_3_months'
   | 'custom_duration';
 
+export type ShopSubscriptionGiftReason =
+  | 'off_site_subscriber'
+  | 'contest_prize'
+  | 'custom';
+
 export interface ShopSubscription {
   id: string;
   subscriptionNumber: string;
@@ -2584,6 +2590,9 @@ export interface ShopSubscription {
   customer: ShopCustomerAddress;
   paymentProvider?: 'sumup' | 'paypal' | 'cash' | 'gift';
   isGifted?: boolean;
+  giftReason?: ShopSubscriptionGiftReason;
+  giftPersonalMessage?: string;
+  giftAnnouncementSentAt?: number;
   excludeFromRevenue?: boolean;
   sumupCustomerId?: string;
   sumupPaymentToken?: string;

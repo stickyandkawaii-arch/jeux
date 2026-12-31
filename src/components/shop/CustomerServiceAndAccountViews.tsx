@@ -1920,7 +1920,8 @@ export const CustomerAccountView: React.FC<
   const [authTab, setAuthTab] = useState<'login' | 'signup' | 'reset'>('login');
   const [emailInput, setEmailInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
-  const [fullNameInput, setFullNameInput] = useState('');
+  const [firstNameInput, setFirstNameInput] = useState('');
+  const [lastNameInput, setLastNameInput] = useState('');
   const [signupBirthDate, setSignupBirthDate] = useState('');
   const [signupNewsletter, setSignupNewsletter] = useState(false);
   const [authMsg, setAuthMsg] = useState<string | null>(null);
@@ -1962,7 +1963,14 @@ export const CustomerAccountView: React.FC<
     [newsletterSubscribers, loggedEmail]
   );
 
-  const [profileName, setProfileName] = useState(existingProfile?.fullName || fbUser?.displayName || '');
+  const fallbackInitialNameParts = (existingProfile?.fullName || fbUser?.displayName || '').trim().split(/\s+/).filter(Boolean);
+  const [profileFirstName, setProfileFirstName] = useState(
+    existingProfile?.firstName || fallbackInitialNameParts[0] || ''
+  );
+  const [profileLastName, setProfileLastName] = useState(
+    existingProfile?.lastName || fallbackInitialNameParts.slice(1).join(' ') || ''
+  );
+  const profileFullName = `${profileFirstName.trim()} ${profileLastName.trim()}`.trim();
   const [profilePhone, setProfilePhone] = useState(existingProfile?.phone || '');
   const [profileBirthDate, setProfileBirthDate] = useState(existingProfile?.birthDate || '');
   const [addr1, setAddr1] = useState(
@@ -1987,7 +1995,9 @@ export const CustomerAccountView: React.FC<
     const primaryAddr = existingProfile.shippingAddress || existingProfile.savedAddresses?.[0];
     const sig = `${existingProfile.id}|${existingProfile.updatedAt || 0}|${primaryAddr?.addressLine1 || ''}`;
     if (lastSyncedProfileIdRef.current === sig) return;
-    setProfileName((prev) => prev || existingProfile.fullName || fbUser?.displayName || '');
+    const parts = (existingProfile.fullName || fbUser?.displayName || '').trim().split(/\s+/).filter(Boolean);
+    setProfileFirstName((prev) => prev || existingProfile.firstName || parts[0] || '');
+    setProfileLastName((prev) => prev || existingProfile.lastName || parts.slice(1).join(' ') || '');
     setProfilePhone((prev) => prev || existingProfile.phone || primaryAddr?.phone || '');
     setProfileBirthDate((prev) => prev || existingProfile.birthDate || '');
     setAddr1((prev) => prev || primaryAddr?.addressLine1 || '');
@@ -2316,6 +2326,48 @@ export const CustomerAccountView: React.FC<
     }
   };
 
+  const formatAuthError = (err: any, context: 'login' | 'signup' | 'reset' | 'google'): string => {
+    const code: string = err?.code || '';
+    if (code === 'auth/operation-not-allowed') {
+      if (context === 'google') {
+        return 'La connexion Google n’est pas encore activée dans la console Firebase Authentication.';
+      }
+      return 'La connexion par e-mail et mot de passe n’est pas encore activée dans Firebase. En attendant, utilise « Continuer avec Google » ci-dessous.';
+    }
+    if (
+      code === 'auth/invalid-credential' ||
+      code === 'auth/wrong-password' ||
+      code === 'auth/user-not-found'
+    ) {
+      return 'Adresse e-mail ou mot de passe incorrect.';
+    }
+    if (code === 'auth/email-already-in-use') {
+      return 'Cette adresse e-mail possède déjà un compte. Passe sur l’onglet « Connexion ».';
+    }
+    if (code === 'auth/invalid-email') {
+      return 'Adresse e-mail invalide.';
+    }
+    if (code === 'auth/weak-password') {
+      return 'Choisis un mot de passe d’au moins 6 caractères.';
+    }
+    if (code === 'auth/too-many-requests') {
+      return 'Trop de tentatives. Patiente quelques minutes avant de réessayer.';
+    }
+    if (code === 'auth/popup-closed-by-user') {
+      return 'Fenêtre de connexion Google fermée avant la fin.';
+    }
+    if (code === 'auth/popup-blocked') {
+      return 'La fenêtre Google a été bloquée par ton navigateur. Autorise les fenêtres pop-up pour ce site.';
+    }
+    if (code === 'auth/unauthorized-domain') {
+      return 'Ce nom de domaine n’est pas encore autorisé dans Firebase Authentication.';
+    }
+    if (context === 'login') return err?.message || 'Connexion impossible.';
+    if (context === 'signup') return err?.message || 'Création de compte impossible.';
+    if (context === 'reset') return err?.message || 'Impossible d’envoyer le lien.';
+    return err?.message || 'Connexion Google impossible.';
+  };
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
@@ -2324,11 +2376,7 @@ export const CustomerAccountView: React.FC<
     try {
       await signInWithEmailAndPassword(auth, emailInput.trim(), passwordInput);
     } catch (err: any) {
-      setAuthError(
-        err?.code === 'auth/invalid-credential'
-          ? 'E-mail ou mot de passe incorrect.'
-          : err?.message || 'Connexion impossible.'
-      );
+      setAuthError(formatAuthError(err, 'login'));
     } finally {
       setBusy(false);
     }
@@ -2351,13 +2399,14 @@ export const CustomerAccountView: React.FC<
       }
       const cleanEmail = emailInput.trim().toLowerCase();
       const now = Date.now();
-      const cleanFullName = fullNameInput.trim() || cleanEmail.split('@')[0];
-      const nameParts = cleanFullName.split(/\s+/);
+      const cleanFirst = firstNameInput.trim();
+      const cleanLast = lastNameInput.trim();
+      const cleanFullName = `${cleanFirst} ${cleanLast}`.trim() || cleanEmail.split('@')[0];
       await onSaveCustomer({
         id: `cust_${cleanEmail.replace(/[^a-z0-9]/g, '_')}`,
         uid: cred.user.uid,
-        firstName: nameParts[0] || cleanFullName,
-        lastName: nameParts.slice(1).join(' ') || '',
+        firstName: cleanFirst || cleanEmail.split('@')[0],
+        lastName: cleanLast,
         email: cleanEmail,
         fullName: cleanFullName,
         ...(signupBirthDate.trim() ? { birthDate: signupBirthDate.trim() } : {}),
@@ -2371,7 +2420,7 @@ export const CustomerAccountView: React.FC<
         await onSaveNewsletterSubscriber({
           id: `nl_${cleanEmail.replace(/[^a-z0-9]/g, '_')}`,
           email: cleanEmail,
-          firstName: fullNameInput.trim(),
+          firstName: cleanFirst || undefined,
           status: 'subscribed',
           source: 'account_signup',
           consentAt: now,
@@ -2381,11 +2430,7 @@ export const CustomerAccountView: React.FC<
       }
       setAuthMsg('Compte créé ! Un e-mail de vérification vient de t’être envoyé.');
     } catch (err: any) {
-      setAuthError(
-        err?.code === 'auth/email-already-in-use'
-          ? 'Cette adresse e-mail possède déjà un compte.'
-          : err?.message || 'Création de compte impossible.'
-      );
+      setAuthError(formatAuthError(err, 'signup'));
     } finally {
       setBusy(false);
     }
@@ -2400,7 +2445,7 @@ export const CustomerAccountView: React.FC<
       await sendPasswordResetEmail(auth, emailInput.trim());
       setAuthMsg('Un lien de réinitialisation vient d’être envoyé à ton adresse e-mail.');
     } catch (err: any) {
-      setAuthError(err?.message || 'Impossible d’envoyer le lien.');
+      setAuthError(formatAuthError(err, 'reset'));
     } finally {
       setBusy(false);
     }
@@ -2410,8 +2455,10 @@ export const CustomerAccountView: React.FC<
     e.preventDefault();
     if (!loggedEmail) return;
     const now = Date.now();
-    const resolvedFullName = profileName.trim() || existingProfile?.fullName || loggedEmail.split('@')[0];
-    const nameParts = resolvedFullName.split(/\s+/);
+    const cleanFirst = profileFirstName.trim();
+    const cleanLast = profileLastName.trim();
+    const resolvedFullName =
+      `${cleanFirst} ${cleanLast}`.trim() || existingProfile?.fullName || loggedEmail.split('@')[0];
     await onSaveCustomer({
       ...(existingProfile || {
         id: `cust_${loggedEmail.replace(/[^a-z0-9]/g, '_')}`,
@@ -2420,8 +2467,8 @@ export const CustomerAccountView: React.FC<
         createdAt: now,
       }),
       uid: fbUser?.uid || existingProfile?.uid,
-      firstName: existingProfile?.firstName || nameParts[0] || resolvedFullName,
-      lastName: existingProfile?.lastName ?? (nameParts.slice(1).join(' ') || ''),
+      firstName: cleanFirst || existingProfile?.firstName || resolvedFullName,
+      lastName: cleanLast,
       fullName: resolvedFullName,
       phone: profilePhone.trim() || undefined,
       birthDate: profileBirthDate.trim(),
@@ -2430,7 +2477,7 @@ export const CustomerAccountView: React.FC<
       ),
       shippingAddress: addr1.trim()
         ? {
-            fullName: profileName.trim(),
+            fullName: resolvedFullName,
             email: loggedEmail,
             phone: profilePhone.trim() || undefined,
             addressLine1: addr1.trim(),
@@ -2457,7 +2504,7 @@ export const CustomerAccountView: React.FC<
     try {
       const now = Date.now();
       const displayName =
-        profileName.trim() ||
+        profileFullName ||
         existingProfile?.fullName ||
         `${existingProfile?.firstName || ''} ${existingProfile?.lastName || ''}`.trim() ||
         loggedEmail.split('@')[0];
@@ -2466,8 +2513,8 @@ export const CustomerAccountView: React.FC<
       const updatedProfile: ShopCustomerProfile = {
         id: existingProfile?.id || `cust_${loggedEmail.replace(/[^a-z0-9]/g, '_')}`,
         ...(fbUser?.uid || existingProfile?.uid ? { uid: fbUser?.uid || existingProfile?.uid } : {}),
-        firstName: existingProfile?.firstName || nameParts[0] || displayName,
-        lastName: existingProfile?.lastName || nameParts.slice(1).join(' ') || '',
+        firstName: profileFirstName.trim() || existingProfile?.firstName || nameParts[0] || displayName,
+        lastName: profileLastName.trim() || existingProfile?.lastName || nameParts.slice(1).join(' ') || '',
         fullName: displayName,
         email: loggedEmail,
         ...(existingProfile?.phone || profilePhone.trim()
@@ -2525,7 +2572,7 @@ export const CustomerAccountView: React.FC<
     await onSaveNewsletterSubscriber({
       id: existingNewsletter?.id || `nl_${loggedEmail.replace(/[^a-z0-9]/g, '_')}`,
       email: loggedEmail,
-      firstName: profileName.trim() || existingProfile?.fullName,
+      firstName: profileFirstName.trim() || existingProfile?.firstName || undefined,
       status: subscribed ? 'subscribed' : 'unsubscribed',
       source: 'account_settings',
       consentAt: subscribed ? now : existingNewsletter?.consentAt || now,
@@ -2554,7 +2601,11 @@ export const CustomerAccountView: React.FC<
           <div className="grid grid-cols-2 gap-2 p-1 bg-[#FAF7F2] rounded-xl border border-[#E5DDD0] text-xs font-bold">
             <button
               type="button"
-              onClick={() => setAuthTab('login')}
+              onClick={() => {
+                setAuthTab('login');
+                setAuthError(null);
+                setAuthMsg(null);
+              }}
               className={`py-2 rounded-lg cursor-pointer ${
                 authTab === 'login' ? 'bg-white text-[#C83E4D] shadow-2xs' : 'text-[#5C534A]'
               }`}
@@ -2563,7 +2614,11 @@ export const CustomerAccountView: React.FC<
             </button>
             <button
               type="button"
-              onClick={() => setAuthTab('signup')}
+              onClick={() => {
+                setAuthTab('signup');
+                setAuthError(null);
+                setAuthMsg(null);
+              }}
               className={`py-2 rounded-lg cursor-pointer ${
                 authTab === 'signup' ? 'bg-white text-[#C83E4D] shadow-2xs' : 'text-[#5C534A]'
               }`}
@@ -2620,14 +2675,32 @@ export const CustomerAccountView: React.FC<
 
           {authTab === 'signup' && (
             <form onSubmit={handleSignup} className="space-y-3">
-              <input
-                type="text"
-                required
-                value={fullNameInput}
-                onChange={(e) => setFullNameInput(e.target.value)}
-                placeholder="Prénom et Nom"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-sm"
-              />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-[#1E1B18]">Prénom *</span>
+                  <input
+                    type="text"
+                    required
+                    autoComplete="given-name"
+                    value={firstNameInput}
+                    onChange={(e) => setFirstNameInput(e.target.value)}
+                    placeholder="Ex : Camille"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-sm"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-[#1E1B18]">Nom *</span>
+                  <input
+                    type="text"
+                    required
+                    autoComplete="family-name"
+                    value={lastNameInput}
+                    onChange={(e) => setLastNameInput(e.target.value)}
+                    placeholder="Ex : Martin"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-sm"
+                  />
+                </label>
+              </div>
               <input
                 type="email"
                 required
@@ -2699,7 +2772,13 @@ export const CustomerAccountView: React.FC<
           <div className="pt-3 border-t border-[#E5DDD0]">
             <button
               type="button"
-              onClick={() => signInWithPopup(auth, googleProvider).catch((e) => setAuthError(e.message))}
+              onClick={() => {
+                setAuthError(null);
+                setAuthMsg(null);
+                signInWithPopup(auth, googleProvider).catch((e) =>
+                  setAuthError(formatAuthError(e, 'google'))
+                );
+              }}
               className="w-full py-2.5 px-4 rounded-xl border border-[#D6CEC2] bg-white hover:bg-[#FAF7F2] text-xs font-bold text-[#1E1B18] cursor-pointer"
             >
               Continuer avec Google
@@ -2733,7 +2812,7 @@ export const CustomerAccountView: React.FC<
                   </div>
                 </div>
                 <h1 className="font-editorial text-lg sm:text-2xl font-bold text-[#21463A] leading-tight [overflow-wrap:anywhere]">
-                  Coucou {profileName || loggedEmail}{'\u00A0'}!
+                  Coucou {profileFirstName.trim() || profileFullName || loggedEmail}{'\u00A0'}!
                 </h1>
                 <p className="text-[11px] sm:text-xs text-[#5C534A] [overflow-wrap:anywhere]">
                   {loggedEmail}
@@ -3497,13 +3576,30 @@ export const CustomerAccountView: React.FC<
                 <FileText className="w-4 h-4 text-[#C83E4D]" />
                 <span>Mes coordonnées</span>
               </h2>
-              <input
-                type="text"
-                value={profileName}
-                onChange={(e) => setProfileName(e.target.value)}
-                placeholder="Prénom et Nom"
-                className="w-full px-3.5 py-2 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-sm"
-              />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-[#1E1B18]">Prénom</span>
+                  <input
+                    type="text"
+                    autoComplete="given-name"
+                    value={profileFirstName}
+                    onChange={(e) => setProfileFirstName(e.target.value)}
+                    placeholder="Prénom"
+                    className="w-full px-3.5 py-2 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-sm"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-[#1E1B18]">Nom</span>
+                  <input
+                    type="text"
+                    autoComplete="family-name"
+                    value={profileLastName}
+                    onChange={(e) => setProfileLastName(e.target.value)}
+                    placeholder="Nom"
+                    className="w-full px-3.5 py-2 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] text-sm"
+                  />
+                </label>
+              </div>
               <input
                 type="tel"
                 value={profilePhone}

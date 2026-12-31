@@ -282,6 +282,11 @@ export function sanitizeValbrumeMapData(input: unknown): ValbrumeMapData {
             labelOffsetY: clampNum(b.labelOffsetY, -220, 220, -34),
             ...(residentialAddresses && residentialAddresses.length > 0 ? { residentialAddresses } : {}),
             ...(b.isOccupied ? { isOccupied: true } : {}),
+            ...(typeof b.residentNumber === 'number' &&
+            Number.isFinite(b.residentNumber) &&
+            b.residentNumber >= 1
+              ? { residentNumber: Math.min(99999, Math.floor(b.residentNumber)) }
+              : {}),
             isHidden: Boolean(b.isHidden),
             isProvisional: Boolean(b.isProvisional),
             ...(cleanStr(b.revealEditionLabel, 100) ? { revealEditionLabel: cleanStr(b.revealEditionLabel, 100) } : {}),
@@ -421,18 +426,41 @@ export function stripHiddenValbrumeEntities(mapData: ValbrumeMapData): ValbrumeM
 
   const publicBuildings: ValbrumeBuilding[] = [];
   const publicClickableBuildingIds = new Set<string>();
+  const resolvedResidentNumbers = resolveValbrumeResidentNumbers(mapData);
   for (const b of mapData.buildings) {
     if (b.isProvisional) {
       publicBuildings.push(maskProvisionalBuildingAsHabitation(b));
     } else if (!b.isHidden) {
       if (b.category === 'habitation') {
-        const { isOccupied: _omitOcc, details, ...rest } = b;
+        const { details, ...rest } = b;
         const cleanDetails = { ...details };
         delete cleanDetails.characterName;
-        publicBuildings.push({
+        delete cleanDetails.characterRole;
+        const hasAnonOccupancy = Boolean(
+          b.isOccupied || b.residentNumber || details?.characterName?.trim()
+        );
+        const safeResidentNumber = resolvedResidentNumbers.get(b.id);
+        const safePublicName =
+          /^habitation\b/i.test((b.name || '').trim()) ||
+          /^maison\s*[—–-]\s*\d/i.test((b.name || '').trim())
+            ? b.name
+            : details?.address?.trim()
+              ? `Maison — ${details.address.trim()}`
+              : b.residentialAddresses?.[0]?.trim()
+                ? `Maison — ${b.residentialAddresses[0].trim()}`
+                : 'Habitation';
+        const nextPublicBuilding: ValbrumeBuilding = {
           ...rest,
+          name: safePublicName,
+          ...(hasAnonOccupancy ? { isOccupied: true } : {}),
+          ...(safeResidentNumber ? { residentNumber: safeResidentNumber } : {}),
           details: cleanDetails,
-        });
+        };
+        if (!hasAnonOccupancy) {
+          delete nextPublicBuilding.isOccupied;
+          delete nextPublicBuilding.residentNumber;
+        }
+        publicBuildings.push(nextPublicBuilding);
       } else {
         publicBuildings.push(b);
       }
@@ -1024,9 +1052,72 @@ export function getValbrumeHabitationAddresses(b: ValbrumeBuilding): string[] {
  * mark a house as occupied — real Mail Club occupancy is tracked via
  * `assignedBuildingIds` from `shop_subscriptions`.
  */
+export function formatValbrumeResidentNumber(num?: number | null): string {
+  if (typeof num !== 'number' || !Number.isFinite(num) || num < 1) return '';
+  const n = Math.floor(num);
+  return `n° ${String(n).padStart(3, '0')}`;
+}
+
+/**
+ * Returns a deterministic map of buildingId -> anonymous resident number for
+ * every occupied visible habitation. Explicitly saved `residentNumber` values
+ * are always preserved; legacy occupied habitations without a saved number
+ * receive sequential numbers after the highest saved number (sorted by id).
+ */
+export function resolveValbrumeResidentNumbers(mapData: ValbrumeMapData): Map<string, number> {
+  const result = new Map<string, number>();
+  const used = new Set<number>();
+  let maxNum = 0;
+
+  const occupiedWithoutNum: ValbrumeBuilding[] = [];
+  for (const b of mapData.buildings) {
+    if (b.isHidden || b.isProvisional || b.category !== 'habitation') continue;
+    const explicit =
+      typeof b.residentNumber === 'number' &&
+      Number.isFinite(b.residentNumber) &&
+      b.residentNumber >= 1
+        ? Math.floor(b.residentNumber)
+        : null;
+    const occupied = Boolean(explicit || b.isOccupied || b.details?.characterName?.trim());
+    if (!occupied) continue;
+    if (explicit !== null) {
+      result.set(b.id, explicit);
+      used.add(explicit);
+      if (explicit > maxNum) maxNum = explicit;
+    } else {
+      occupiedWithoutNum.push(b);
+    }
+  }
+
+  occupiedWithoutNum.sort((a, b) => a.id.localeCompare(b.id));
+  let next = maxNum + 1;
+  for (const b of occupiedWithoutNum) {
+    while (used.has(next)) next += 1;
+    result.set(b.id, next);
+    used.add(next);
+    next += 1;
+  }
+
+  return result;
+}
+
+export function getNextValbrumeResidentNumber(
+  mapData: ValbrumeMapData,
+  excludeBuildingId?: string
+): number {
+  const resolved = resolveValbrumeResidentNumbers(mapData);
+  let maxNum = 0;
+  for (const [id, num] of resolved.entries()) {
+    if (excludeBuildingId && id === excludeBuildingId) continue;
+    if (num > maxNum) maxNum = num;
+  }
+  return maxNum + 1;
+}
+
 export function isValbrumeHabitationUsed(b: ValbrumeBuilding): boolean {
   if (b.category !== 'habitation') return false;
   if (b.isOccupied) return true;
+  if (typeof b.residentNumber === 'number' && b.residentNumber >= 1) return true;
   if (b.details?.characterName?.trim()) return true;
   if (b.details?.summary?.trim()) return true;
   if (b.details?.description?.trim()) return true;

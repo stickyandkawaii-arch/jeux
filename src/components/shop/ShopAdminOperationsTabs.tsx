@@ -131,6 +131,7 @@ const TEMPLATE_VARIABLES_HINT: Record<ShopEmailTemplateKey, string[]> = {
   payment_failed_admin: ['{moyen_paiement}', '{contexte}', '{reference}', '{montant}', '{nom_client}', '{email_client}', '{motif_echec}', '{date_heure}'],
   subscription_cancelled: ['{prenom}', '{numero_abonnement}', '{formule}'],
   subscription_continue_adventure: ['{prenom}', '{numero_abonnement}', '{formule}', '{date_fin}', '{lien_prolongation}'],
+  subscription_gifted: ['{prenom}', '{numero_abonnement}', '{formule}', '{duree_offerte}', '{periode_couverte}', '{motif_cadeau}', '{message_perso}', '{adresse}'],
   review_request_7d: ['{prenom}', '{numero_commande}', '{liste_articles}', '{lien_avis}'],
   wishlist_santa_other: ['{prenom}', '{boutique}', '{total}', '{nb_articles}', '{message_perso}', '{liste_articles}', '{lien_boutique}'],
   wishlist_santa_self: ['{prenom}', '{boutique}', '{total}', '{nb_articles}', '{message_perso}', '{liste_articles}', '{lien_boutique}'],
@@ -1480,6 +1481,7 @@ export const BVCustomersTab: React.FC<{
     profile?: ShopCustomerProfile
   ) => Promise<{ emailSent: boolean; error?: string }>;
   onOpenOrder: (orderId: string) => void;
+  onGiftMailClub?: (customer: ShopCustomerProfile) => void;
   showToast: (msg: string) => void;
 }> = ({
   customers,
@@ -1494,6 +1496,7 @@ export const BVCustomersTab: React.FC<{
   onSaveCustomer,
   onDeleteCustomerData,
   onOpenOrder,
+  onGiftMailClub,
   showToast,
 }) => {
   const [customersSubTab, setCustomersSubTab] = useState<'directory' | 'inactive_reminders' | 'birthday_emails'>('directory');
@@ -2090,14 +2093,51 @@ export const BVCustomersTab: React.FC<{
                           })()
                         : ''}
                     </p>
-                    <button
-                      type="button"
-                      onClick={handleOpenEditCustomer}
-                      className="mt-1 text-xs font-bold text-[#C83E4D] hover:underline cursor-pointer inline-flex items-center gap-1"
-                    >
-                      <Edit className="w-3.5 h-3.5" />
-                      <span>Modifier les coordonnées client</span>
-                    </button>
+                    <div className="mt-1 flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={handleOpenEditCustomer}
+                        className="text-xs font-bold text-[#C83E4D] hover:underline cursor-pointer inline-flex items-center gap-1"
+                      >
+                        <Edit className="w-3.5 h-3.5" />
+                        <span>Modifier les coordonnées client</span>
+                      </button>
+                      {onGiftMailClub && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nameParts = (displayName !== activeEntry.email ? displayName : '').split(/\s+/).filter(Boolean);
+                            const synthCustomer: ShopCustomerProfile = profile || {
+                              id: `cust_${activeEntry.email.replace(/[^a-z0-9]/g, '_')}`,
+                              email: activeEntry.email,
+                              firstName: nameParts[0] || activeEntry.email.split('@')[0],
+                              lastName: nameParts.slice(1).join(' '),
+                              fullName: displayName !== activeEntry.email ? displayName : activeEntry.email.split('@')[0],
+                              phone: resolvedPhone || undefined,
+                              shippingAddress: resolvedShipping
+                                ? {
+                                    fullName: resolvedShipping.fullName || displayName,
+                                    phone: resolvedShipping.phone || resolvedPhone || undefined,
+                                    addressLine1: resolvedShipping.addressLine1 || '',
+                                    addressLine2: resolvedShipping.addressLine2 || undefined,
+                                    postalCode: resolvedShipping.postalCode || '',
+                                    city: resolvedShipping.city || '',
+                                    countryCode: resolvedShipping.countryCode || 'FR',
+                                  }
+                                : undefined,
+                              newsletterSubscribed: isNewsletterSubscribed,
+                              createdAt: Date.now(),
+                              updatedAt: Date.now(),
+                            };
+                            onGiftMailClub(synthCustomer);
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-[#EEF6F3] hover:bg-[#DFECE8] border border-[#C6DAD2] text-xs font-bold text-[#21463A] cursor-pointer inline-flex items-center gap-1"
+                        >
+                          <Gift className="w-3.5 h-3.5 text-[#B82E3D]" />
+                          <span>Offrir le Mail Club</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <div className="text-right">
                     <p className="text-[11px] font-semibold text-[#5C534A]">Total réel encaissé</p>

@@ -314,6 +314,7 @@ export const ShopAdminBV: React.FC<ShopAdminBVProps> = ({
   const [mailClubInitialSubView, setMailClubInitialSubView] = useState<'subscribers' | 'exclusives'>(
     initialTab === 'mailclub_exclusives' ? 'exclusives' : 'subscribers'
   );
+  const [pendingGiftCustomer, setPendingGiftCustomer] = useState<ShopCustomerProfile | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const [cartsList, setCartsList] = useState<ShopCartRecord[]>(initialCarts || []);
@@ -5959,6 +5960,12 @@ npx wrangler secret put SUMUP_CURRENCY`}
             setSelectedOrderId(orderId);
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
+          onGiftMailClub={(customer) => {
+            setPendingGiftCustomer(customer);
+            setMailClubInitialSubView('subscribers');
+            setActiveTab('subscriptions');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
           showToast={showToast}
         />
       )}
@@ -6112,6 +6119,8 @@ npx wrangler secret put SUMUP_CURRENCY`}
         <ShopAdminSubscriptionsTab
           subscriptions={subscriptions}
           customers={customers}
+          initialGiftCustomer={pendingGiftCustomer}
+          onClearInitialGiftCustomer={() => setPendingGiftCustomer(null)}
           settings={settings}
           mailClubSettings={mailClubSettings}
           isFirebaseAuthed={isFirebaseAuthed}

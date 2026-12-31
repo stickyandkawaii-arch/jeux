@@ -34,12 +34,13 @@ import type {
 } from '../../types/valbrumeMap';
 import {
   downloadPrintableA5Pdf,
-  downloadValbrumeItineraryPng,
+  downloadValbrumeItineraryA5WelcomePng,
   exportValbrumeMapJson,
   fetchAdminValbrumeMap,
   fetchPublicValbrumeMap,
   parseImportedValbrumeJson,
   printValbrumeA5Sheet,
+  printValbrumeItineraryA5Sheet,
   publishValbrumeMap,
   revertValbrumeDraft,
   saveValbrumeDraft,
@@ -50,8 +51,11 @@ import {
   computeSnapBuildingToStreet,
   computeSnapPointElementToStreet,
   computeSnapZoneToStreet,
+  formatValbrumeResidentNumber,
+  getNextValbrumeResidentNumber,
   getPolygonCentroid,
   isValbrumeHabitationUsed,
+  resolveValbrumeResidentNumbers,
   stripHiddenValbrumeEntities,
   suggestValbrumeStreetAddress,
 } from '../../utils/valbrumeMapGeometry';
@@ -85,6 +89,7 @@ import {
   describeMapPointAsRouteOption,
   makeRouteOptionFromBuilding,
   makeRouteOptionFromZone,
+  type ValbrumeAdminResidentRef,
   type ValbrumeRouteOption,
 } from '../../utils/valbrumeRouting';
 
@@ -197,6 +202,11 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
   const [routeDestinationKey, setRouteDestinationKey] = useState('');
   const [routePickMode, setRoutePickMode] = useState<ValbrumeRouteRole | null>(null);
   const [routeCustomPoints, setRouteCustomPoints] = useState<Record<string, ValbrumeRouteOption>>({});
+  const [isDownloadingRoutePng, setIsDownloadingRoutePng] = useState(false);
+  const [routeNotice, setRouteNotice] = useState<{
+    tone: 'success' | 'warning' | 'error';
+    message: string;
+  } | null>(null);
   const didPanDragRef = useRef(false);
 
   // Pan & Zoom Viewport state
@@ -577,14 +587,27 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
       publicBase: ValbrumeMapData,
       adminSource: ValbrumeMapData
     ): ValbrumeMapData => {
-      const privateById = new Map<string, { isOccupied?: boolean; characterName?: string }>();
+      const resolvedNums = resolveValbrumeResidentNumbers(adminSource);
+      const privateById = new Map<
+        string,
+        {
+          isOccupied?: boolean;
+          residentNumber?: number;
+          characterName?: string;
+          characterRole?: string;
+        }
+      >();
       for (const b of adminSource.buildings) {
         if (b.category !== 'habitation') continue;
         const charName = b.details?.characterName?.trim();
-        if (b.isOccupied || charName) {
+        const charRole = b.details?.characterRole?.trim();
+        const resNum = resolvedNums.get(b.id);
+        if (b.isOccupied || resNum || charName || charRole) {
           privateById.set(b.id, {
-            ...(b.isOccupied ? { isOccupied: true } : {}),
+            ...(b.isOccupied || resNum || charName ? { isOccupied: true } : {}),
+            ...(resNum ? { residentNumber: resNum } : {}),
             ...(charName ? { characterName: charName } : {}),
+            ...(charRole ? { characterRole: charRole } : {}),
           });
         }
       }
@@ -597,8 +620,15 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
           return {
             ...b,
             ...(priv.isOccupied ? { isOccupied: true } : {}),
-            ...(priv.characterName
-              ? { details: { ...b.details, characterName: priv.characterName } }
+            ...(priv.residentNumber ? { residentNumber: priv.residentNumber } : {}),
+            ...(priv.characterName || priv.characterRole
+              ? {
+                  details: {
+                    ...b.details,
+                    ...(priv.characterName ? { characterName: priv.characterName } : {}),
+                    ...(priv.characterRole ? { characterRole: priv.characterRole } : {}),
+                  },
+                }
               : {}),
           };
         }),
@@ -657,37 +687,101 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
     if (!q) return [];
     const hits: SearchHit[] = [];
 
+    const adminSubNameByBuildingId = new Map<string, string>();
+    const adminSubSearchByBuildingId = new Map<string, string[]>();
+    if (canManageAdminHabitations) {
+      for (const sub of subscriptions) {
+        if (!sub.valbrumeBuildingId) continue;
+        const arr = adminSubSearchByBuildingId.get(sub.valbrumeBuildingId) || [];
+        if (sub.customer?.fullName) {
+          arr.push(sub.customer.fullName);
+          if (!adminSubNameByBuildingId.has(sub.valbrumeBuildingId)) {
+            adminSubNameByBuildingId.set(sub.valbrumeBuildingId, sub.customer.fullName);
+          }
+        }
+        if (sub.customerEmail) arr.push(sub.customerEmail);
+        if (sub.valbrumeAddress) arr.push(sub.valbrumeAddress);
+        adminSubSearchByBuildingId.set(sub.valbrumeBuildingId, arr);
+      }
+    }
+
     for (const b of renderedMap.buildings) {
       if (!isEditingCanvas && (b.isHidden || b.isProvisional)) continue;
-      // Only expose public notable places or addressed buildings in search
-      if (!isEditingCanvas && !b.isClickable && (!b.residentialAddresses || b.residentialAddresses.length === 0)) {
+      const adminSubParts = adminSubSearchByBuildingId.get(b.id) || [];
+      // Only expose public notable places, addressed buildings, or admin-assigned habitations in search
+      if (
+        !isEditingCanvas &&
+        !b.isClickable &&
+        (!b.residentialAddresses || b.residentialAddresses.length === 0) &&
+        adminSubParts.length === 0
+      ) {
         continue;
       }
-      const haystack = [
-        b.name,
-        b.details.address,
-        ...(b.residentialAddresses || []),
-        b.details.summary,
-        b.details.description,
-        b.details.businessName,
-        b.details.businessType,
-        ...(b.category !== 'habitation' || canManageAdminHabitations
-          ? [b.details.characterName]
-          : []),
-      ]
+      const isHab = b.category === 'habitation';
+      const primaryAddr =
+        b.details.address || (b.residentialAddresses && b.residentialAddresses[0]) || '';
+      const residentNumLabel = formatValbrumeResidentNumber(b.residentNumber);
+      const isPublicHab = isHab && !canManageAdminHabitations && !isEditingCanvas;
+      const safeHabTitle =
+        /^habitation\b/i.test((b.name || '').trim()) ||
+        /^maison\s*[—–-]\s*\d/i.test((b.name || '').trim())
+          ? b.name
+          : primaryAddr
+            ? `Maison — ${primaryAddr}`
+            : 'Habitation';
+      const haystack = (
+        isPublicHab
+          ? [
+              safeHabTitle,
+              b.details.address,
+              ...(b.residentialAddresses || []),
+              residentNumLabel
+                ? `abonne resident ${residentNumLabel} ${b.residentNumber}`
+                : b.isOccupied
+                  ? 'abonne resident occupee'
+                  : '',
+            ]
+          : [
+              b.name,
+              b.details.address,
+              ...(b.residentialAddresses || []),
+              b.details.summary,
+              b.details.description,
+              b.details.businessName,
+              b.details.businessType,
+              b.details.characterName,
+              ...adminSubParts,
+              residentNumLabel,
+            ]
+      )
         .filter(Boolean)
         .join(' ')
         .toLowerCase();
-      if (haystack.includes(q)) {
+      const qTokens = q
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .split(/\s+/)
+        .filter(Boolean);
+      const normHaystack = haystack.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      if (qTokens.length > 0 && qTokens.every((t) => normHaystack.includes(t))) {
+        const anonOccSubtitle =
+          isPublicHab && (b.isOccupied || residentNumLabel)
+            ? `Abonné(e) résident(e)${residentNumLabel ? ` ${residentNumLabel}` : ''}`
+            : '';
+        const adminResidentSub = !isPublicHab
+          ? adminSubNameByBuildingId.get(b.id) || ''
+          : '';
         hits.push({
           id: b.id,
           entityType: 'building',
-          title: b.name,
+          title: isPublicHab ? safeHabTitle : b.name,
           subtitle:
-            b.details.address ||
-            (b.residentialAddresses && b.residentialAddresses[0]) ||
+            anonOccSubtitle ||
+            (adminResidentSub
+              ? `${adminResidentSub}${primaryAddr ? ` · ${primaryAddr}` : ''}`
+              : primaryAddr) ||
             b.details.businessType ||
-            b.details.summary ||
+            (!isPublicHab ? b.details.summary : '') ||
             'Bâtiment de Valbrume',
           x: b.x,
           y: b.y,
@@ -755,7 +849,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
     }
 
     return hits.slice(0, 10);
-  }, [renderedMap, searchQuery, isEditingCanvas, canManageAdminHabitations, myHomeBuildingId, myAssignedSubscription]);
+  }, [renderedMap, searchQuery, isEditingCanvas, canManageAdminHabitations, subscriptions, myHomeBuildingId, myAssignedSubscription]);
 
   const highlightedIds = useMemo(() => {
     const set = new Set<string>();
@@ -856,6 +950,32 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
     [routeOriginKey, routeDestinationKey, routeCustomPoints]
   );
 
+  const adminRouteSubscribersByBuildingId = useMemo(() => {
+    const map = new Map<string, ValbrumeAdminResidentRef>();
+    if (!canManageAdminHabitations) return map;
+    assignedByBuildingId.forEach((sub, bldgId) => {
+      const bldg = renderedMap.buildings.find((b) => b.id === bldgId);
+      map.set(bldgId, {
+        name: sub.customer?.fullName || bldg?.details?.characterName || undefined,
+        email: sub.customerEmail || undefined,
+        address: sub.valbrumeAddress || undefined,
+        residentNumber: bldg?.residentNumber,
+      });
+    });
+    return map;
+  }, [canManageAdminHabitations, assignedByBuildingId, renderedMap.buildings]);
+
+  const adminRouteAddressByBuildingId = useMemo(() => {
+    const map = new Map<string, string>();
+    if (!canManageAdminHabitations) return map;
+    assignedByBuildingId.forEach((sub, bldgId) => {
+      if (sub.valbrumeAddress?.trim()) {
+        map.set(bldgId, sub.valbrumeAddress.trim());
+      }
+    });
+    return map;
+  }, [canManageAdminHabitations, assignedByBuildingId]);
+
   const routeOptions = useMemo(
     () =>
       buildValbrumeRouteOptions(renderedMap, {
@@ -863,8 +983,15 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
         myHomeAddress: myAssignedSubscription?.valbrumeAddress,
         extraBuildings: routeExtraBuildings,
         extraOptions: routeExtraOptions,
+        extraAddressByBuildingId: adminRouteAddressByBuildingId,
       }),
-    [renderedMap, myAssignedSubscription, routeExtraBuildings, routeExtraOptions]
+    [
+      renderedMap,
+      myAssignedSubscription,
+      routeExtraBuildings,
+      routeExtraOptions,
+      adminRouteAddressByBuildingId,
+    ]
   );
 
   const routeOriginOption = useMemo(
@@ -949,19 +1076,31 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
     if (hadSelection) resetView();
   };
 
-  const applyAnonymousAddressToDraft = async (buildingId: string, newAddr: string) => {
+  const applyAnonymousAddressToDraft = async (
+    buildingId: string,
+    newAddr: string,
+    markOccupied = false
+  ): Promise<number | undefined> => {
     const target = draftMap.buildings.find((b) => b.id === buildingId);
-    if (!target) return;
+    if (!target) return undefined;
     const cleanAddr = newAddr.trim();
     const prevAddrs = (target.residentialAddresses || []).filter(
       (a) => a.trim().toLowerCase() !== cleanAddr.toLowerCase()
     );
     const shouldRenameGeneric =
       !target.name?.trim() || /^habitation\b/i.test(target.name.trim());
+    const nextResidentNumber =
+      markOccupied
+        ? typeof target.residentNumber === 'number' && target.residentNumber >= 1
+          ? target.residentNumber
+          : getNextValbrumeResidentNumber(draftMap, buildingId)
+        : target.residentNumber;
     const nextBuilding: ValbrumeBuilding = {
       ...target,
       name: shouldRenameGeneric ? `Maison — ${cleanAddr}` : target.name,
       residentialAddresses: [cleanAddr, ...prevAddrs],
+      ...(markOccupied ? { isOccupied: true } : {}),
+      ...(nextResidentNumber ? { residentNumber: nextResidentNumber } : {}),
       details: {
         ...(target.details || {}),
         address: cleanAddr,
@@ -979,6 +1118,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
     } catch {
       // Draft save error will not revert the subscription assignment
     }
+    return nextResidentNumber;
   };
 
   const handleAssignSubscriberToBuilding = async (
@@ -995,10 +1135,13 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
       updatedAt: Date.now(),
     };
     await onSaveSubscription(updatedSub);
-    await applyAnonymousAddressToDraft(activeBuilding.id, cleanAddr);
+    const assignedNum = await applyAnonymousAddressToDraft(activeBuilding.id, cleanAddr, true);
+    const numLabel = formatValbrumeResidentNumber(assignedNum);
     setAssignToast({
       tone: 'success',
-      text: `Maison attribuée à ${sub.customer?.fullName || sub.customerEmail} (${cleanAddr}).`,
+      text: `Maison attribuée à ${sub.customer?.fullName || sub.customerEmail} (${cleanAddr})${
+        numLabel ? ` — affiché publiquement : Abonné(e) résident(e) ${numLabel}` : ''
+      }. Pense à publier le plan.`,
     });
   };
 
@@ -1014,15 +1157,16 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
       updatedAt: Date.now(),
     };
     await onSaveSubscription(updatedSub);
-    await applyAnonymousAddressToDraft(activeBuilding.id, cleanAddr);
+    await applyAnonymousAddressToDraft(activeBuilding.id, cleanAddr, true);
     setAssignToast({
       tone: 'success',
-      text: `Adresse mise à jour : ${cleanAddr}.`,
+      text: `Adresse mise à jour : ${cleanAddr}. Pense à publier le plan.`,
     });
   };
 
   const handleUnassignSubscriberFromBuilding = async (sub: ShopSubscription) => {
     if (!onSaveSubscription) return;
+    const buildingId = sub.valbrumeBuildingId;
     await onSaveSubscription({
       ...sub,
       valbrumeBuildingId: undefined,
@@ -1030,6 +1174,36 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
       valbrumeAssignedAt: undefined,
       updatedAt: Date.now(),
     });
+    if (buildingId) {
+      const target = draftMap.buildings.find((b) => b.id === buildingId);
+      const hasEditorial = Boolean(
+        target?.details?.characterName?.trim() ||
+          target?.details?.summary?.trim() ||
+          target?.details?.description?.trim() ||
+          target?.isClickable
+      );
+      if (target && !hasEditorial) {
+        const patchBuilding = (b: ValbrumeBuilding): ValbrumeBuilding => {
+          if (b.id !== buildingId) return b;
+          const next = { ...b };
+          delete next.isOccupied;
+          delete next.residentNumber;
+          return next;
+        };
+        const nextDraft: ValbrumeMapData = {
+          ...draftMap,
+          buildings: draftMap.buildings.map(patchBuilding),
+        };
+        setDraftMap(nextDraft);
+        setHasUnpublishedChanges(true);
+        setActiveBuilding((prev) => (prev && prev.id === buildingId ? patchBuilding(prev) : prev));
+        try {
+          await saveValbrumeDraft(nextDraft);
+        } catch {
+          // Keep UI updated even if background draft sync hits a transient error
+        }
+      }
+    }
     setAssignToast({
       tone: 'success',
       text: `Maison libérée (${sub.customer?.fullName || sub.customerEmail} n’est plus rattaché à ce bâtiment).`,
@@ -1039,11 +1213,21 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
   const handleToggleBuildingOccupied = async (occupied: boolean) => {
     if (!activeBuilding) return;
     const buildingId = activeBuilding.id;
+    const nextResidentNumber = occupied
+      ? typeof activeBuilding.residentNumber === 'number' && activeBuilding.residentNumber >= 1
+        ? activeBuilding.residentNumber
+        : getNextValbrumeResidentNumber(draftMap, buildingId)
+      : undefined;
     const patchBuilding = (b: ValbrumeBuilding): ValbrumeBuilding => {
       if (b.id !== buildingId) return b;
       const next = { ...b };
-      if (occupied) next.isOccupied = true;
-      else delete next.isOccupied;
+      if (occupied) {
+        next.isOccupied = true;
+        if (nextResidentNumber) next.residentNumber = nextResidentNumber;
+      } else {
+        delete next.isOccupied;
+        delete next.residentNumber;
+      }
       return next;
     };
     const nextDraft: ValbrumeMapData = {
@@ -1058,11 +1242,47 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
     } catch {
       // Keep UI updated even if background draft sync hits a transient error
     }
+    const numLabel = formatValbrumeResidentNumber(nextResidentNumber);
     setAssignToast({
       tone: 'success',
       text: occupied
-        ? 'Maison marquée comme occupée (sans nom).'
+        ? `Maison marquée occupée (anonyme${numLabel ? ` : ${numLabel}` : ''}). Pense à publier le plan.`
         : 'Maison marquée comme libre.',
+    });
+  };
+
+  const handleUpdateBuildingResidentNumber = async (residentNumber: number | undefined) => {
+    if (!activeBuilding) return;
+    const buildingId = activeBuilding.id;
+    const patchBuilding = (b: ValbrumeBuilding): ValbrumeBuilding => {
+      if (b.id !== buildingId) return b;
+      const next = { ...b };
+      if (typeof residentNumber === 'number' && Number.isFinite(residentNumber) && residentNumber >= 1) {
+        next.residentNumber = Math.min(99999, Math.floor(residentNumber));
+        next.isOccupied = true;
+      } else {
+        delete next.residentNumber;
+      }
+      return next;
+    };
+    const nextDraft: ValbrumeMapData = {
+      ...draftMap,
+      buildings: draftMap.buildings.map(patchBuilding),
+    };
+    setDraftMap(nextDraft);
+    setHasUnpublishedChanges(true);
+    setActiveBuilding((prev) => (prev && prev.id === buildingId ? patchBuilding(prev) : prev));
+    try {
+      await saveValbrumeDraft(nextDraft);
+    } catch {
+      // Keep UI updated even if background draft sync hits a transient error
+    }
+    const numLabel = formatValbrumeResidentNumber(residentNumber);
+    setAssignToast({
+      tone: 'success',
+      text: numLabel
+        ? `Numéro anonyme enregistré : Abonné(e) résident(e) ${numLabel}. Pense à publier le plan.`
+        : 'Numéro anonyme remis en attribution automatique.',
     });
   };
 
@@ -1601,17 +1821,52 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
     }
   };
 
-  const [isExportingRoutePng, setIsExportingRoutePng] = useState(false);
-
-  const handlePrintRoute = async () => {
-    if (!svgRef.current || !activeRoute || isExportingRoutePng) return;
-    setIsExportingRoutePng(true);
+  const handleDownloadRoutePng = async (customSuccessMessage?: string) => {
+    if (!svgRef.current || !activeRoute || isDownloadingRoutePng) return;
+    setIsDownloadingRoutePng(true);
+    if (!customSuccessMessage) setRouteNotice(null);
     try {
-      await downloadValbrumeItineraryPng(svgRef.current, activeRoute, renderedMap.meta.title);
-    } catch {
-      // Fail gracefully without breaking map UI
+      await downloadValbrumeItineraryA5WelcomePng(svgRef.current, activeRoute, renderedMap);
+      setRouteNotice({
+        tone: customSuccessMessage ? 'warning' : 'success',
+        message:
+          customSuccessMessage ||
+          'Fiche itinéraire A5 paysage téléchargée en PNG haute qualité.',
+      });
+    } catch (err) {
+      console.error('Valbrume itinerary PNG download failed:', err);
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Impossible de générer le PNG A5 de l’itinéraire.';
+      setRouteNotice({ tone: 'error', message });
+      setStatusTone('error');
+      setStatusMessage(message);
     } finally {
-      setIsExportingRoutePng(false);
+      setIsDownloadingRoutePng(false);
+    }
+  };
+
+  const handlePrintRoute = () => {
+    if (!svgRef.current || !activeRoute) return;
+    setRouteNotice(null);
+    try {
+      const opened = printValbrumeItineraryA5Sheet(svgRef.current, activeRoute, renderedMap);
+      if (!opened) {
+        const msg =
+          'Cet aperçu bloque la fenêtre d’impression : la fiche A5 paysage a été téléchargée en PNG haute qualité.';
+        setRouteNotice({ tone: 'warning', message: msg });
+        void handleDownloadRoutePng(msg);
+      }
+    } catch (err) {
+      console.error('Valbrume itinerary print failed:', err);
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Impossible d’imprimer l’itinéraire au format A5.';
+      setRouteNotice({ tone: 'error', message });
+      setStatusTone('error');
+      setStatusMessage(message);
     }
   };
 
@@ -2451,18 +2706,29 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                     : 'Itinéraire en cours'}
                 </span>
                 {activeRoute && (
-                  <button
-                    type="button"
-                    onClick={() => void handlePrintRoute()}
-                    disabled={isExportingRoutePng}
-                    title="Télécharger l’itinéraire en PNG format A5"
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-[#C99A3B]/75 bg-[#FFFDF7] hover:bg-[#FFF6DE] disabled:opacity-60 text-[#7A5208] text-[11px] font-bold cursor-pointer shrink-0 transition-colors"
-                  >
-                    <FileDown className="w-3 h-3" />
-                    <span className="hidden sm:inline">
-                      {isExportingRoutePng ? 'PNG…' : 'PNG A5'}
-                    </span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={handlePrintRoute}
+                      title="Imprimer la fiche itinéraire au format A5 paysage (kit de bienvenue)"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-[#C99A3B]/75 bg-[#FFFDF7] hover:bg-[#FFF6DE] text-[#7A5208] text-[11px] font-bold cursor-pointer shrink-0 transition-colors"
+                    >
+                      <Printer className="w-3 h-3" />
+                      <span className="hidden sm:inline">Imprimer A5</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDownloadRoutePng()}
+                      disabled={isDownloadingRoutePng}
+                      title="Télécharger la fiche itinéraire A5 paysage en PNG (300 DPI)"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-[#21463A]/35 bg-[#EEF6F3] hover:bg-[#DFEDE8] disabled:opacity-60 text-[#1D3B31] text-[11px] font-bold cursor-pointer shrink-0 transition-colors"
+                    >
+                      <FileDown className="w-3 h-3" />
+                      <span className="hidden sm:inline">
+                        {isDownloadingRoutePng ? 'PNG…' : 'PNG A5'}
+                      </span>
+                    </button>
+                  </>
                 )}
                 <button
                   type="button"
@@ -2748,6 +3014,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                         onUpdateAddress={handleUpdateAssignedBuildingAddress}
                         onUnassign={handleUnassignSubscriberFromBuilding}
                         onToggleOccupied={handleToggleBuildingOccupied}
+                        onUpdateResidentNumber={handleUpdateBuildingResidentNumber}
                       />
                     ) : undefined
                   }
@@ -3021,6 +3288,8 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
               route={activeRoute}
               myHomeBuildingId={myAssignedSubscription?.valbrumeBuildingId || null}
               myHomeAddress={myAssignedSubscription?.valbrumeAddress}
+              includeAdminPrivateNames={canManageAdminHabitations}
+              adminSubscribersByBuildingId={adminRouteSubscribersByBuildingId}
               pickMode={routePickMode}
               onStartPickMode={(role) => setRoutePickMode(role)}
               onCancelPickMode={() => setRoutePickMode(null)}
@@ -3056,11 +3325,20 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                 setRouteDestinationKey(prevO);
                 setRoutePickMode(null);
               }}
-              onClear={() => cancelItinerary(false)}
+              onClear={() => {
+                setRouteNotice(null);
+                cancelItinerary(false);
+              }}
               onFocusRoute={() => focusOnRoute(activeRoute)}
-              onPrintRoute={() => void handlePrintRoute()}
-              isPrintingRoute={isExportingRoutePng}
-              onClose={() => cancelItinerary(true)}
+              onPrintRoute={handlePrintRoute}
+              onDownloadRoutePng={() => void handleDownloadRoutePng()}
+              isDownloadingRoutePng={isDownloadingRoutePng}
+              routeNotice={routeNotice}
+              onDismissRouteNotice={() => setRouteNotice(null)}
+              onClose={() => {
+                setRouteNotice(null);
+                cancelItinerary(true);
+              }}
             />
           </div>
         ) : (
@@ -3086,6 +3364,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                       onUpdateAddress={handleUpdateAssignedBuildingAddress}
                       onUnassign={handleUnassignSubscriberFromBuilding}
                       onToggleOccupied={handleToggleBuildingOccupied}
+                      onUpdateResidentNumber={handleUpdateBuildingResidentNumber}
                     />
                   ) : undefined
                 }

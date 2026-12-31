@@ -8,6 +8,7 @@ import {
   MapPin,
   MousePointerClick,
   Navigation,
+  Printer,
   RotateCcw,
   Route,
   Ruler,
@@ -17,6 +18,7 @@ import {
 import type { ValbrumeMapData } from '../../types/valbrumeMap';
 import {
   buildValbrumeAddressSuggestions,
+  type ValbrumeAdminResidentRef,
   type ValbrumeRouteOption,
   type ValbrumeRouteResult,
 } from '../../utils/valbrumeRouting';
@@ -33,6 +35,8 @@ export interface ValbrumeRoutePanelProps {
   route: ValbrumeRouteResult | null;
   myHomeBuildingId?: string | null;
   myHomeAddress?: string;
+  includeAdminPrivateNames?: boolean;
+  adminSubscribersByBuildingId?: Map<string, ValbrumeAdminResidentRef>;
   pickMode: ValbrumeRouteRole | null;
   onStartPickMode: (role: ValbrumeRouteRole) => void;
   onCancelPickMode: () => void;
@@ -43,7 +47,11 @@ export interface ValbrumeRoutePanelProps {
   onClear: () => void;
   onFocusRoute: () => void;
   onPrintRoute?: () => void;
+  onDownloadRoutePng?: () => void;
   isPrintingRoute?: boolean;
+  isDownloadingRoutePng?: boolean;
+  routeNotice?: { tone: 'success' | 'warning' | 'error'; message: string } | null;
+  onDismissRouteNotice?: () => void;
   onClose: () => void;
 }
 
@@ -64,6 +72,8 @@ export const ValbrumeRoutePanel: React.FC<ValbrumeRoutePanelProps> = ({
   route,
   myHomeBuildingId,
   myHomeAddress,
+  includeAdminPrivateNames = false,
+  adminSubscribersByBuildingId,
   pickMode,
   onStartPickMode,
   onCancelPickMode,
@@ -74,7 +84,11 @@ export const ValbrumeRoutePanel: React.FC<ValbrumeRoutePanelProps> = ({
   onClear,
   onFocusRoute,
   onPrintRoute,
+  onDownloadRoutePng,
   isPrintingRoute = false,
+  isDownloadingRoutePng = false,
+  routeNotice = null,
+  onDismissRouteNotice,
   onClose,
 }) => {
   const [addressMode, setAddressMode] = useState<Record<ValbrumeRouteRole, boolean>>({
@@ -140,18 +154,38 @@ export const ValbrumeRoutePanel: React.FC<ValbrumeRoutePanelProps> = ({
     return buildValbrumeAddressSuggestions(mapData, addressQuery.origin, {
       myHomeBuildingId,
       myHomeAddress,
-      limit: 7,
+      includeAdminPrivateNames,
+      adminSubscribersByBuildingId,
+      limit: 8,
     });
-  }, [mapData, addressMode.origin, addressQuery.origin, myHomeBuildingId, myHomeAddress]);
+  }, [
+    mapData,
+    addressMode.origin,
+    addressQuery.origin,
+    myHomeBuildingId,
+    myHomeAddress,
+    includeAdminPrivateNames,
+    adminSubscribersByBuildingId,
+  ]);
 
   const destinationSuggestions = useMemo(() => {
     if (!addressMode.destination) return [];
     return buildValbrumeAddressSuggestions(mapData, addressQuery.destination, {
       myHomeBuildingId,
       myHomeAddress,
-      limit: 7,
+      includeAdminPrivateNames,
+      adminSubscribersByBuildingId,
+      limit: 8,
     });
-  }, [mapData, addressMode.destination, addressQuery.destination, myHomeBuildingId, myHomeAddress]);
+  }, [
+    mapData,
+    addressMode.destination,
+    addressQuery.destination,
+    myHomeBuildingId,
+    myHomeAddress,
+    includeAdminPrivateNames,
+    adminSubscribersByBuildingId,
+  ]);
 
   const samePoint = Boolean(originKey && destinationKey && originKey === destinationKey);
   const missingPoint = !originKey || !destinationKey;
@@ -317,7 +351,11 @@ export const ValbrumeRoutePanel: React.FC<ValbrumeRoutePanelProps> = ({
                     closeAddressBox(role);
                   }
                 }}
-                placeholder="Écrire l’adresse (ex : 3, rue des mimosas)…"
+                placeholder={
+                  includeAdminPrivateNames
+                    ? 'Adresse ou nom d’abonné(e) (ex : Léana Delcoure)…'
+                    : 'Écrire l’adresse (ex : 3, rue des mimosas)…'
+                }
                 className={`w-full pl-8 pr-7 py-2 rounded-lg border border-[#D4E0DC] bg-white text-xs text-[#1E1B18] placeholder:text-[#7D746A] focus:outline-none focus:ring-2 ${accentRing}`}
               />
               {query && (
@@ -524,21 +562,60 @@ export const ValbrumeRoutePanel: React.FC<ValbrumeRoutePanelProps> = ({
                   <span>Annuler</span>
                 </button>
               </div>
-              {onPrintRoute && (
-                <button
-                  type="button"
-                  onClick={onPrintRoute}
-                  disabled={isPrintingRoute}
-                  title="Télécharger l’itinéraire en image PNG format A5 prête à imprimer"
-                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-[#C99A3B]/75 bg-[#FFFDF7] hover:bg-[#FFF6DE] disabled:opacity-60 text-[#7A5208] text-xs font-bold transition-colors cursor-pointer"
+              {(onPrintRoute || onDownloadRoutePng) && (
+                <div className="flex items-center gap-2">
+                  {onPrintRoute && (
+                    <button
+                      type="button"
+                      onClick={onPrintRoute}
+                      disabled={isPrintingRoute}
+                      title="Imprimer la fiche itinéraire au format A5 paysage (kit de bienvenue)"
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-[#C99A3B]/75 bg-[#FFFDF7] hover:bg-[#FFF6DE] disabled:opacity-60 text-[#7A5208] text-xs font-bold transition-colors cursor-pointer"
+                    >
+                      <Printer className="w-3.5 h-3.5 text-[#8C641D] shrink-0" />
+                      <span>
+                        {isPrintingRoute ? 'Impression…' : 'Imprimer A5'}
+                      </span>
+                    </button>
+                  )}
+                  {onDownloadRoutePng && (
+                    <button
+                      type="button"
+                      onClick={onDownloadRoutePng}
+                      disabled={isDownloadingRoutePng}
+                      title="Télécharger la fiche itinéraire A5 paysage en PNG haute qualité (300 DPI)"
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-[#21463A]/35 bg-[#EEF6F3] hover:bg-[#DFEDE8] disabled:opacity-60 text-[#1D3B31] text-xs font-bold transition-colors cursor-pointer"
+                    >
+                      <FileDown className="w-3.5 h-3.5 text-[#21463A] shrink-0" />
+                      <span>
+                        {isDownloadingRoutePng ? 'Création PNG…' : 'PNG A5'}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              )}
+              {routeNotice && (
+                <div
+                  className={`flex items-start justify-between gap-2 px-2.5 py-2 rounded-lg border text-[11px] leading-snug ${
+                    routeNotice.tone === 'error'
+                      ? 'bg-rose-50 border-rose-200 text-rose-900'
+                      : routeNotice.tone === 'warning'
+                        ? 'bg-amber-50 border-amber-200 text-amber-900'
+                        : 'bg-[#EEF6F3] border-[#C5DDD4] text-[#1D3B31]'
+                  }`}
                 >
-                  <FileDown className="w-3.5 h-3.5 text-[#8C641D]" />
-                  <span>
-                    {isPrintingRoute
-                      ? 'Génération du PNG A5…'
-                      : 'Télécharger l’itinéraire (PNG A5)'}
-                  </span>
-                </button>
+                  <span>{routeNotice.message}</span>
+                  {onDismissRouteNotice && (
+                    <button
+                      type="button"
+                      onClick={onDismissRouteNotice}
+                      aria-label="Fermer le message"
+                      className="p-0.5 rounded hover:bg-black/5 shrink-0 cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
               )}
             </div>
 

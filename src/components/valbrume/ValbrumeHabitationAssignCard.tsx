@@ -1,7 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Home, Lock, Search, UserCheck, UserMinus, Check, Sparkles } from 'lucide-react';
 import type { ShopSubscription } from '../../types';
-import { isValbrumeHabitationUsed } from '../../utils/valbrumeMapGeometry';
+import {
+  formatValbrumeResidentNumber,
+  isValbrumeHabitationUsed,
+} from '../../utils/valbrumeMapGeometry';
 import type { ValbrumeBuilding } from '../../types/valbrumeMap';
 
 export interface ValbrumeHabitationAssignCardProps {
@@ -13,6 +16,7 @@ export interface ValbrumeHabitationAssignCardProps {
   onUpdateAddress: (subscription: ShopSubscription, address: string) => Promise<void> | void;
   onUnassign: (subscription: ShopSubscription) => Promise<void> | void;
   onToggleOccupied?: (occupied: boolean) => Promise<void> | void;
+  onUpdateResidentNumber?: (residentNumber: number | undefined) => Promise<void> | void;
 }
 
 const STATUS_LABEL: Record<string, { label: string; cls: string }> = {
@@ -31,9 +35,15 @@ export const ValbrumeHabitationAssignCard: React.FC<ValbrumeHabitationAssignCard
   onUpdateAddress,
   onUnassign,
   onToggleOccupied,
+  onUpdateResidentNumber,
 }) => {
   const [addressInput, setAddressInput] = useState(
     assignedSubscriber?.valbrumeAddress || suggestedAddress || ''
+  );
+  const [residentNumberInput, setResidentNumberInput] = useState(
+    typeof building.residentNumber === 'number' && building.residentNumber >= 1
+      ? String(building.residentNumber)
+      : ''
   );
   const [search, setSearch] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -41,6 +51,7 @@ export const ValbrumeHabitationAssignCard: React.FC<ValbrumeHabitationAssignCard
   const [showLinkPickerForResident, setShowLinkPickerForResident] = useState(false);
 
   const residentName = (building.details?.characterName || '').trim();
+  const residentNumberLabel = formatValbrumeResidentNumber(building.residentNumber);
   const isOccupiedByMap = !assignedSubscriber && isValbrumeHabitationUsed(building);
   const isOccupiedByResident = !assignedSubscriber && Boolean(residentName);
   const hasEditorialContent = Boolean(
@@ -56,10 +67,21 @@ export const ValbrumeHabitationAssignCard: React.FC<ValbrumeHabitationAssignCard
 
   useEffect(() => {
     setAddressInput(assignedSubscriber?.valbrumeAddress || suggestedAddress || '');
+    setResidentNumberInput(
+      typeof building.residentNumber === 'number' && building.residentNumber >= 1
+        ? String(building.residentNumber)
+        : ''
+    );
     setErrorMsg(null);
     setSearch('');
     setShowLinkPickerForResident(false);
-  }, [building.id, assignedSubscriber?.id, assignedSubscriber?.valbrumeAddress, suggestedAddress]);
+  }, [
+    building.id,
+    building.residentNumber,
+    assignedSubscriber?.id,
+    assignedSubscriber?.valbrumeAddress,
+    suggestedAddress,
+  ]);
 
   const filteredSubscribers = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -149,6 +171,37 @@ export const ValbrumeHabitationAssignCard: React.FC<ValbrumeHabitationAssignCard
     }
   };
 
+  const handleSaveResidentNumber = async () => {
+    if (!onUpdateResidentNumber) return;
+    const raw = residentNumberInput.trim();
+    if (!raw) {
+      setErrorMsg(null);
+      setBusyId('resident-number');
+      try {
+        await onUpdateResidentNumber(undefined);
+      } catch (err: any) {
+        setErrorMsg(err?.message || 'Impossible de mettre à jour le numéro.');
+      } finally {
+        setBusyId(null);
+      }
+      return;
+    }
+    const parsed = Number.parseInt(raw, 10);
+    if (!Number.isFinite(parsed) || parsed < 1 || parsed > 99999) {
+      setErrorMsg('Saisis un numéro entier positif (entre 1 et 99 999).');
+      return;
+    }
+    setErrorMsg(null);
+    setBusyId('resident-number');
+    try {
+      await onUpdateResidentNumber(parsed);
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Impossible de mettre à jour le numéro.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   return (
     <div className="rounded-xl border border-[#C6DAD2] bg-[#F4F9F6] p-3.5 space-y-3 text-xs">
       <div className="space-y-1">
@@ -167,14 +220,54 @@ export const ValbrumeHabitationAssignCard: React.FC<ValbrumeHabitationAssignCard
             {statusLabel}
           </span>
         </div>
-        <p className="inline-flex items-center gap-1 text-[10px] font-medium text-[#4C6458]">
-          <Lock className="w-2.5 h-2.5 text-[#2E7D5B] shrink-0" />
-          <span>Visible uniquement par toi (invisible pour les visiteurs)</span>
+        <p className="inline-flex items-start gap-1 text-[10px] font-medium text-[#4C6458] leading-snug">
+          <Lock className="w-2.5 h-2.5 text-[#2E7D5B] shrink-0 mt-0.5" />
+          <span>
+            {isOccupied
+              ? `Nom privé. Public : « Abonné(e) résident(e)${residentNumberLabel ? ` ${residentNumberLabel}` : ''} » uniquement.`
+              : 'Visible uniquement par toi (le nom d’un abonné n’est jamais affiché publiquement).'}
+          </span>
         </p>
       </div>
 
+      {isOccupied && onUpdateResidentNumber && (
+        <div className="rounded-lg bg-white/90 border border-[#D4E6DC] px-2.5 py-2 space-y-1">
+          <label className="block text-[10.5px] font-semibold text-[#1D3B31]">
+            Numéro de résident(e) anonyme
+          </label>
+          <div className="flex items-center gap-1.5">
+            <input
+              type="number"
+              min={1}
+              max={99999}
+              step={1}
+              value={residentNumberInput}
+              onChange={(e) => {
+                setResidentNumberInput(e.target.value);
+                if (errorMsg) setErrorMsg(null);
+              }}
+              placeholder="Auto (ex : 12)"
+              className="flex-1 min-w-0 px-2.5 py-1 rounded-lg border border-[#C6DAD2] bg-white text-xs text-[#1E1B18] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#2E7D5B]/30"
+            />
+            <button
+              type="button"
+              disabled={busyId !== null}
+              onClick={handleSaveResidentNumber}
+              className="px-2.5 py-1 rounded-lg bg-[#21463A] hover:bg-[#18352C] disabled:opacity-60 text-white text-[10.5px] font-bold shrink-0 cursor-pointer"
+            >
+              {busyId === 'resident-number' ? '…' : 'OK'}
+            </button>
+          </div>
+          {residentNumberLabel && (
+            <p className="text-[10px] text-[#4C6458]">
+              Affiché aux autres abonnés : <strong>Abonné(e) résident(e) {residentNumberLabel}</strong>
+            </p>
+          )}
+        </div>
+      )}
+
       {residentName && (
-        <p className="font-semibold text-[#1E5643]">Foyer de Valbrume · {residentName}</p>
+        <p className="font-semibold text-[#1E5643]">Foyer privé · {residentName}</p>
       )}
 
       {/* Fictional Address Editor (hidden on occupied house unless linking a subscriber) */}

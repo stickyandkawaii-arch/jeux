@@ -14,6 +14,7 @@ import {
   ShopReturnCase,
   ShopStoreSettings,
   ShopSubscription,
+  ShopSubscriptionGiftReason,
   ShopSupportTicket,
 } from '../types';
 import {
@@ -682,6 +683,42 @@ export const saveShopSubscription = async (subscription: ShopSubscription) => {
 export const deleteShopSubscription = (id: string) =>
   deleteCloudRecord('shop_subscriptions', '/api/shop/subscriptions', id);
 
+export const GIFT_REASON_OPTIONS: {
+  id: ShopSubscriptionGiftReason;
+  badgeLabel: string;
+  label: string;
+  description: string;
+  emailSentence: string;
+}[] = [
+  {
+    id: 'off_site_subscriber',
+    badgeLabel: 'Abonné(e) hors du site',
+    label: 'Abonné(e) hors du site',
+    description: 'Déjà abonné(e) ailleurs ou en direct — accès offert sur le site sans frais.',
+    emailSentence:
+      'Cet accès t’est offert car tu fais déjà partie des abonné(e)s en dehors du site (plateforme externe ou règlement en direct) : ton espace membre en ligne est désormais débloqué sans aucun frais ni prélèvement supplémentaire.',
+  },
+  {
+    id: 'contest_prize',
+    badgeLabel: 'Cadeau concours / jeu',
+    label: 'Cadeau suite à un concours / jeu',
+    description: 'Récompense gagnée lors d’un concours, tirage au sort ou jeu Sticky & Kawaii.',
+    emailSentence:
+      'Cet accès t’est offert en cadeau suite à un concours / jeu organisé par Sticky & Kawaii ! Encore bravo à toi.',
+  },
+  {
+    id: 'custom',
+    badgeLabel: 'Accès offert',
+    label: 'Autre motif / cadeau surprise',
+    description: 'Remerciement, geste commercial ou cadeau libre avec ton message perso.',
+    emailSentence: 'Cet accès t’est offert avec plaisir par l’atelier Sticky & Kawaii !',
+  },
+];
+
+export function getGiftReasonMetadata(reason?: ShopSubscriptionGiftReason) {
+  return GIFT_REASON_OPTIONS.find((opt) => opt.id === reason) || GIFT_REASON_OPTIONS[2];
+}
+
 export function buildSubscriptionEmailVariables(
   subscription: ShopSubscription,
   extra?: Record<string, string>
@@ -711,6 +748,23 @@ export function buildSubscriptionEmailVariables(
     ? `${subscription.startMonthLabel}${subscription.startIssueNumber ? ` (N° ${subscription.startIssueNumber})` : ''}`
     : nextDate;
 
+  const durationLabel =
+    subscription.interval === 'month' || subscription.planType === 'recurring_monthly'
+      ? 'Accès continu (sans date de fin)'
+      : `${subscription.durationMonths || 1} mois`;
+
+  const periodCovered =
+    subscription.interval === 'month' || subscription.planType === 'recurring_monthly'
+      ? subscription.startMonthLabel
+        ? `À partir de ${subscription.startMonthLabel}`
+        : 'Accès continu'
+      : subscription.startMonthLabel && subscription.endMonthLabel && subscription.startMonthLabel !== subscription.endMonthLabel
+      ? `De ${subscription.startMonthLabel} à ${subscription.endMonthLabel}`
+      : subscription.startMonthLabel || endMonthInfo;
+
+  const giftMeta = getGiftReasonMetadata(subscription.giftReason);
+  const personalMsg = (subscription.giftPersonalMessage || '').trim();
+
   return {
     prenom: firstName,
     nom_client: fullName,
@@ -720,6 +774,10 @@ export function buildSubscriptionEmailVariables(
     montant_mensuel: fmt(subscription.amountCents),
     prochain_prelevement: nextDate,
     fin_droit_mail_club: endMonthInfo,
+    duree_offerte: durationLabel,
+    periode_couverte: periodCovered,
+    motif_cadeau: giftMeta.emailSentence,
+    message_perso: personalMsg ? `Petit mot de l'atelier : « ${personalMsg} »` : '',
     adresse: address,
     adresse_livraison: address,
     motif_echec: subscription.lastError || 'Carte refusée ou expirée',

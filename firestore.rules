@@ -1161,7 +1161,7 @@ service cloud.firestore {
           'startMonthYear', 'startMonthLabel', 'startIssueNumber',
           'endMonthLabel', 'endIssueNumber', 'status', 'cancelAtPeriodEnd',
           'customerEmail', 'customerUid', 'customer',
-          'paymentProvider', 'isGifted', 'excludeFromRevenue', 'sumupCustomerId', 'sumupPaymentToken', 'sumupCheckoutId',
+          'paymentProvider', 'isGifted', 'giftReason', 'giftPersonalMessage', 'giftAnnouncementSentAt', 'excludeFromRevenue', 'sumupCustomerId', 'sumupPaymentToken', 'sumupCheckoutId',
           'paypalOrderId', 'paypalCaptureId', 'paypalPayerEmail', 'paypalSubscriptionId',
           'invoiceNumber', 'cardBrand', 'cardLast4', 'isTest', 'mandateAcceptedAt',
           'startedAt', 'currentPeriodStartAt', 'nextBillingAt',
@@ -1202,6 +1202,9 @@ service cloud.firestore {
         (!('customerUid' in data) || (data.customerUid is string && data.customerUid.size() <= 128)) &&
         (!('paymentProvider' in data) || data.paymentProvider in ['sumup', 'paypal', 'cash', 'gift']) &&
         (!('isGifted' in data) || data.isGifted is bool) &&
+        (!('giftReason' in data) || data.giftReason in ['off_site_subscriber', 'contest_prize', 'custom']) &&
+        (!('giftPersonalMessage' in data) || (data.giftPersonalMessage is string && data.giftPersonalMessage.size() <= 1000)) &&
+        (!('giftAnnouncementSentAt' in data) || data.giftAnnouncementSentAt is number) &&
         (!('excludeFromRevenue' in data) || data.excludeFromRevenue is bool) &&
         (!('sumupCustomerId' in data) || (data.sumupCustomerId is string && data.sumupCustomerId.size() <= 160)) &&
         (!('sumupPaymentToken' in data) || (data.sumupPaymentToken is string && data.sumupPaymentToken.size() <= 200)) &&

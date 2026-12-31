@@ -88,8 +88,10 @@ export interface ValbrumeBuilding {
   labelOffsetY?: number;
   /** One or more residential addresses attributed to this building */
   residentialAddresses?: string[];
-  /** Admin-only flag allowing a house to be marked occupied without naming a resident */
+  /** Flag allowing a house to be marked occupied without ever naming a resident publicly */
   isOccupied?: boolean;
+  /** Optional anonymous resident number shown publicly instead of a subscriber's name (e.g. 1 -> "n° 001") */
+  residentNumber?: number;
   /** When true, completely hidden from public visitors, public search & A5 print until revealed */
   isHidden?: boolean;
   /** When true, marks a work-in-progress/provisional element strictly hidden on public & A5 print */

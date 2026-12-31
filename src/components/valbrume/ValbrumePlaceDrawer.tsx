@@ -11,9 +11,14 @@ import {
   Home,
   Route,
   Navigation,
+  ShieldCheck,
 } from 'lucide-react';
 import type { ValbrumeBuilding, ValbrumeZone } from '../../types/valbrumeMap';
-import { isSafeImageUrl, isSafeLinkUrl } from '../../utils/valbrumeMapGeometry';
+import {
+  formatValbrumeResidentNumber,
+  isSafeImageUrl,
+  isSafeLinkUrl,
+} from '../../utils/valbrumeMapGeometry';
 import { navigateToPath } from '../../utils/appRouter';
 import { CandyCaneRibbonTrim } from '../common/ChristmasThemeDecor';
 
@@ -55,18 +60,44 @@ export const ValbrumePlaceDrawer: React.FC<ValbrumePlaceDrawerProps> = ({
 }) => {
   if (!building && !zone) return null;
 
-  const title = isMyHome ? 'Ma maison' : building ? building.name : zone?.name || '';
-  const categoryKey = building ? building.category : zone?.kind || 'landmark';
-  const categoryLabel = isMyHome
-    ? 'Mon adresse à Valbrume'
-    : CATEGORY_LABELS[categoryKey] || 'Lieu de Valbrume';
+  const isHabitation = building?.category === 'habitation';
+  const isPublicHabitationView = Boolean(isHabitation && !isMyHome && !adminAssignSlot);
   const details = building ? building.details : zone?.details;
   const mapNumber = building?.mapNumber;
-  const address = (isMyHome && myHomeAddress?.trim()) || details?.address?.trim() || '';
   const residentialAddresses =
     building?.residentialAddresses && building.residentialAddresses.length > 0
       ? building.residentialAddresses
       : [];
+  const address =
+    (isMyHome && myHomeAddress?.trim()) ||
+    details?.address?.trim() ||
+    residentialAddresses[0] ||
+    '';
+  const residentNumberLabel = formatValbrumeResidentNumber(building?.residentNumber);
+  const isAnonymousOccupiedHab = Boolean(
+    isPublicHabitationView && (building?.isOccupied || Boolean(residentNumberLabel))
+  );
+  const safeHabTitle =
+    building &&
+    (/^habitation\b/i.test((building.name || '').trim()) ||
+      /^maison\s*[—–-]\s*\d/i.test((building.name || '').trim()))
+      ? building.name
+      : address
+        ? `Maison — ${address}`
+        : 'Habitation';
+  const title = isMyHome
+    ? 'Ma maison'
+    : isPublicHabitationView
+      ? safeHabTitle
+      : building
+        ? building.name
+        : zone?.name || '';
+  const categoryKey = building ? building.category : zone?.kind || 'landmark';
+  const categoryLabel = isMyHome
+    ? 'Mon adresse à Valbrume'
+    : isAnonymousOccupiedHab
+      ? 'Habitation occupée'
+      : CATEGORY_LABELS[categoryKey] || 'Lieu de Valbrume';
 
   const safeIllustration = isSafeImageUrl(details?.illustrationUrl) ? details?.illustrationUrl : '';
   const safeLink = isSafeLinkUrl(details?.linkUrl) ? details?.linkUrl : '';
@@ -166,8 +197,38 @@ export const ValbrumePlaceDrawer: React.FC<ValbrumePlaceDrawerProps> = ({
             <p className="font-editorial text-sm font-bold text-[#1D3B31]">
               {myHomeAddress || residentialAddresses[0] || address || title}
             </p>
+            {residentNumberLabel && (
+              <p className="text-[11px] font-bold text-[#21463A]">
+                Ton numéro de résident(e) anonyme : {residentNumberLabel}
+              </p>
+            )}
             <p className="text-[11px] text-[#5C534A] leading-snug">
-              Bienvenue chez toi à Valbrume ! Cette maison est rattachée à ton abonnement Mail Club.
+              Bienvenue chez toi à Valbrume ! Ton nom reste confidentiel : les autres abonnés voient
+              uniquement que cette maison est occupée par un(e) abonné(e) résident(e)
+              {residentNumberLabel ? ` (${residentNumberLabel})` : ''}.
+            </p>
+          </div>
+        )}
+
+        {isAnonymousOccupiedHab && (
+          <div className="rounded-xl border border-[#C6DAD2] bg-[#F4F9F6] px-3.5 py-3 text-xs space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-wider font-extrabold text-[#1E5643]">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#2E7D5B] shrink-0" />
+                <span>Habitation occupée</span>
+              </div>
+              {residentNumberLabel && (
+                <span className="px-2 py-0.5 rounded-md bg-white border border-[#C6DAD2] text-[10.5px] font-extrabold text-[#1D3B31] tabular-nums">
+                  {residentNumberLabel}
+                </span>
+              )}
+            </div>
+            <p className="font-semibold text-[#1D3B31]">
+              Abonné(e) résident(e){residentNumberLabel ? ` ${residentNumberLabel}` : ''}
+            </p>
+            <p className="text-[11px] text-[#4C6458] leading-snug">
+              Cette maison est occupée par un(e) abonné(e) du Mail Club. Par respect de la
+              confidentialité, son nom n’est pas affiché.
             </p>
           </div>
         )}
@@ -227,7 +288,7 @@ export const ValbrumePlaceDrawer: React.FC<ValbrumePlaceDrawerProps> = ({
                 <User className="w-4 h-4 text-[#21463A] shrink-0 mt-0.5" />
                 <div>
                   <div className="text-[10px] uppercase tracking-wider font-bold text-[#8C641D]">
-                    Personnage associé
+                    {isHabitation ? 'Résident(e) (visible admin uniquement)' : 'Personnage associé'}
                   </div>
                   <div className="font-semibold text-[#1D3B31]">{details.characterName}</div>
                   {details.characterRole && (

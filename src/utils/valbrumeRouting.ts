@@ -146,17 +146,35 @@ function distToPolygon(pt: ValbrumePoint, polygon: ValbrumePoint[]): number {
   return best;
 }
 
+export interface ValbrumeAdminResidentRef {
+  name?: string;
+  email?: string;
+  address?: string;
+  residentNumber?: number;
+}
+
 export function makeRouteOptionFromBuilding(
   b: ValbrumeBuilding,
   isMyHome = false,
-  myHomeAddress?: string
+  myHomeAddress?: string,
+  extra?: { overrideAddress?: string; adminResidentName?: string }
 ): ValbrumeRouteOption {
   const isHab = b.category === 'habitation';
   const addr =
     (isMyHome && myHomeAddress) ||
+    extra?.overrideAddress ||
     b.details?.address ||
     (b.residentialAddresses && b.residentialAddresses[0]) ||
     undefined;
+  const sublabel = isMyHome
+    ? b.name
+    : isHab
+      ? extra?.adminResidentName
+        ? `${extra.adminResidentName}${addr ? ' · Adresse à Valbrume' : ''}`
+        : addr
+          ? 'Adresse à Valbrume'
+          : undefined
+      : addr;
   return {
     key: `bldg:${b.id}`,
     entityType: 'building',
@@ -166,7 +184,7 @@ export function makeRouteOptionFromBuilding(
       : isHab
         ? addr || 'Habitation'
         : b.name,
-    sublabel: isMyHome ? b.name : isHab ? (addr ? 'Adresse à Valbrume' : undefined) : addr,
+    sublabel,
     mapNumber: b.mapNumber,
     x: b.x,
     y: b.y,
@@ -236,12 +254,15 @@ export function buildValbrumeAddressSuggestions(
   options?: {
     myHomeBuildingId?: string | null;
     myHomeAddress?: string;
+    includeAdminPrivateNames?: boolean;
+    adminSubscribersByBuildingId?: Map<string, ValbrumeAdminResidentRef>;
     limit?: number;
   }
 ): ValbrumeRouteOption[] {
   const normQ = normalizeAddressSearch(query);
   const tokens = normQ ? normQ.split(' ').filter(Boolean) : [];
   const limit = options?.limit ?? 8;
+  const allowAdmin = Boolean(options?.includeAdminPrivateNames);
 
   interface ScoredOption {
     opt: ValbrumeRouteOption;
@@ -254,16 +275,46 @@ export function buildValbrumeAddressSuggestions(
     if (b.isHidden) continue;
     const isMyHome = Boolean(options?.myHomeBuildingId && b.id === options.myHomeBuildingId);
     const isHab = b.category === 'habitation';
-    const addrs = getValbrumeHabitationAddresses(b);
+    const adminRef = allowAdmin ? options?.adminSubscribersByBuildingId?.get(b.id) : undefined;
+    const addrs = [...getValbrumeHabitationAddresses(b)];
+    if (adminRef?.address?.trim()) {
+      const cleanAdminAddr = adminRef.address.trim();
+      if (!addrs.some((a) => a.toLowerCase() === cleanAdminAddr.toLowerCase())) {
+        addrs.unshift(cleanAdminAddr);
+      }
+    }
     const primaryAddr = (isMyHome && options?.myHomeAddress) || addrs[0] || '';
-    if (!primaryAddr && !b.isClickable && !isMyHome) continue;
+    const adminName = allowAdmin
+      ? (adminRef?.name || b.details?.characterName || '').trim()
+      : '';
+    const adminNum = allowAdmin
+      ? adminRef?.residentNumber ?? b.residentNumber
+      : undefined;
+    const adminNumToken =
+      typeof adminNum === 'number' && Number.isFinite(adminNum) && adminNum >= 1
+        ? `n ${String(Math.floor(adminNum)).padStart(3, '0')} ${Math.floor(adminNum)}`
+        : '';
 
-    // Never include private characterName for habitations
+    if (!primaryAddr && !b.isClickable && !isMyHome && !adminRef && !adminName) continue;
+
+    // Never include private characterName / subscriber names publicly (only for verified admin)
     const searchParts = isHab
-      ? [...addrs, ...(isMyHome ? ['ma maison', options?.myHomeAddress || ''] : [])]
+      ? [
+          ...addrs,
+          ...(isMyHome ? ['ma maison', options?.myHomeAddress || ''] : []),
+          ...(allowAdmin
+            ? [
+                adminName,
+                adminRef?.email || '',
+                b.details?.characterRole || '',
+                adminNumToken,
+              ]
+            : []),
+        ]
       : [b.name, ...addrs, b.details?.businessName || ''];
     const haystack = normalizeAddressSearch(searchParts.filter(Boolean).join(' '));
     const normAddr = normalizeAddressSearch(primaryAddr);
+    const normAdminName = normalizeAddressSearch(adminName);
 
     if (tokens.length > 0 && !tokens.every((t) => haystack.includes(t))) {
       continue;
@@ -274,8 +325,12 @@ export function buildValbrumeAddressSuggestions(
       score = isMyHome ? 0 : b.isClickable ? 1 : 2;
     } else if (normAddr === normQ) {
       score = 0;
+    } else if (normAdminName && (normAdminName === normQ || normAdminName.startsWith(normQ))) {
+      score = 1;
     } else if (normAddr.startsWith(normQ)) {
       score = 1;
+    } else if (adminName && tokens.every((t) => normAdminName.includes(t))) {
+      score = 2;
     } else if (haystack.startsWith(normQ)) {
       score = 2;
     } else {
@@ -285,7 +340,10 @@ export function buildValbrumeAddressSuggestions(
       score = addrStartsNum ? 3 : b.isClickable ? 4 : 5;
     }
 
-    const opt = makeRouteOptionFromBuilding(b, isMyHome, options?.myHomeAddress);
+    const opt = makeRouteOptionFromBuilding(b, isMyHome, options?.myHomeAddress, {
+      overrideAddress: adminRef?.address?.trim() || undefined,
+      adminResidentName: allowAdmin ? adminName || undefined : undefined,
+    });
     if (seenKeys.has(opt.key)) continue;
     seenKeys.add(opt.key);
     scored.push({ opt, score });
@@ -332,6 +390,7 @@ export function buildValbrumeRouteOptions(
     myHomeAddress?: string;
     extraBuildings?: Array<ValbrumeBuilding | null | undefined>;
     extraOptions?: Array<ValbrumeRouteOption | null | undefined>;
+    extraAddressByBuildingId?: Map<string, string>;
   }
 ): ValbrumeRouteOption[] {
   const result: ValbrumeRouteOption[] = [];
@@ -372,7 +431,12 @@ export function buildValbrumeRouteOptions(
     for (const b of options.extraBuildings) {
       if (!b) continue;
       const isMyHome = Boolean(options.myHomeBuildingId && b.id === options.myHomeBuildingId);
-      push(makeRouteOptionFromBuilding(b, isMyHome, options.myHomeAddress));
+      const overrideAddress = options.extraAddressByBuildingId?.get(b.id);
+      push(
+        makeRouteOptionFromBuilding(b, isMyHome, options.myHomeAddress, {
+          overrideAddress,
+        })
+      );
     }
   }
 

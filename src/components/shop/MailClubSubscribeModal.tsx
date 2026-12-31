@@ -263,6 +263,12 @@ export const MailClubSubscribeModal: React.FC<MailClubSubscribeModalProps> = ({
     countryCode: prefillCustomer?.countryCode || 'FR',
     customerNote: '',
   });
+  const [subFirstName, setSubFirstName] = useState(
+    () => (prefillCustomer?.fullName || '').trim().split(/\s+/)[0] || ''
+  );
+  const [subLastName, setSubLastName] = useState(
+    () => (prefillCustomer?.fullName || '').trim().split(/\s+/).slice(1).join(' ') || ''
+  );
 
   const pricingBreakdown = useMemo(() => {
     if (!formula) {
@@ -546,6 +552,8 @@ export const MailClubSubscribeModal: React.FC<MailClubSubscribeModalProps> = ({
             password: accountPassword,
             confirmPassword: accountMode === 'signup' ? accountConfirmPassword : undefined,
             birthDate: accountMode === 'signup' ? accountBirthDate : undefined,
+            firstName: subFirstName.trim() || undefined,
+            lastName: subLastName.trim() || undefined,
             customer: {
               ...customer,
               email: cleanEmail,
@@ -1171,17 +1179,46 @@ export const MailClubSubscribeModal: React.FC<MailClubSubscribeModalProps> = ({
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <label className="block space-y-1">
-                      <span className="text-xs font-semibold text-[#37322D]">Prénom et Nom *</span>
-                      <input
-                        type="text"
-                        required
-                        value={customer.fullName}
-                        onChange={(e) => setCustomer((p) => ({ ...p, fullName: e.target.value }))}
-                        placeholder="Camille Exemple"
-                        className="w-full px-3.5 py-2.5 bg-[#FAF7F2] border border-[#D6CEC2] focus:border-[#21463A] focus:bg-white focus:outline-none rounded-xl text-sm select-text transition-colors"
-                      />
-                    </label>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <label className="block space-y-1">
+                        <span className="text-xs font-semibold text-[#37322D]">Prénom *</span>
+                        <input
+                          type="text"
+                          required
+                          autoComplete="given-name"
+                          value={subFirstName}
+                          onChange={(e) => {
+                            const nextFirst = e.target.value;
+                            setSubFirstName(nextFirst);
+                            setCustomer((p) => ({
+                              ...p,
+                              fullName: `${nextFirst} ${subLastName}`.trim(),
+                            }));
+                          }}
+                          placeholder="Camille"
+                          className="w-full px-3 py-2.5 bg-[#FAF7F2] border border-[#D6CEC2] focus:border-[#21463A] focus:bg-white focus:outline-none rounded-xl text-sm select-text transition-colors"
+                        />
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="text-xs font-semibold text-[#37322D]">Nom *</span>
+                        <input
+                          type="text"
+                          required
+                          autoComplete="family-name"
+                          value={subLastName}
+                          onChange={(e) => {
+                            const nextLast = e.target.value;
+                            setSubLastName(nextLast);
+                            setCustomer((p) => ({
+                              ...p,
+                              fullName: `${subFirstName} ${nextLast}`.trim(),
+                            }));
+                          }}
+                          placeholder="Martin"
+                          className="w-full px-3 py-2.5 bg-[#FAF7F2] border border-[#D6CEC2] focus:border-[#21463A] focus:bg-white focus:outline-none rounded-xl text-sm select-text transition-colors"
+                        />
+                      </label>
+                    </div>
                     <label className="block space-y-1">
                       <span className="text-xs font-semibold text-[#37322D]">Adresse e-mail *</span>
                       <input

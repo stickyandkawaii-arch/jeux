@@ -21,6 +21,9 @@ import {
   Send,
   Sparkles,
   Trash2,
+  Trophy,
+  UserCheck,
+  X,
   XCircle,
 } from 'lucide-react';
 import {
@@ -29,10 +32,14 @@ import {
   ShopStoreSettings,
   ShopSubscription,
   ShopSubscriptionBillingEvent,
+  ShopSubscriptionGiftReason,
   ShopSubscriptionStatus,
 } from '../../types';
 import { formatPriceCents } from '../../data/defaultShopSettings';
+import { DEFAULT_EMAIL_TEMPLATES } from '../../data/defaultLegalContent';
 import {
+  GIFT_REASON_OPTIONS,
+  getGiftReasonMetadata,
   buildSubscriptionEmailVariables,
   sendShopTemplateEmail,
 } from '../../utils/shopDataService';
@@ -59,6 +66,8 @@ import { navigateToPath } from '../../utils/appRouter';
 interface ShopAdminSubscriptionsTabProps {
   subscriptions: ShopSubscription[];
   customers?: ShopCustomerProfile[];
+  initialGiftCustomer?: ShopCustomerProfile | null;
+  onClearInitialGiftCustomer?: () => void;
   settings: ShopStoreSettings;
   mailClubSettings?: MailClubPageSettings;
   isFirebaseAuthed?: boolean;
@@ -154,6 +163,8 @@ function endOfMonthMsFromKey(monthKey: string): number {
 export const ShopAdminSubscriptionsTab: React.FC<ShopAdminSubscriptionsTabProps> = ({
   subscriptions,
   customers = [],
+  initialGiftCustomer = null,
+  onClearInitialGiftCustomer,
   settings,
   mailClubSettings,
   isFirebaseAuthed = true,
@@ -175,11 +186,74 @@ export const ShopAdminSubscriptionsTab: React.FC<ShopAdminSubscriptionsTabProps>
   const [runningDue, setRunningDue] = useState(false);
   const [activeInvoice, setActiveInvoice] = useState<ShopInvoiceData | null>(null);
   const [showManualModal, setShowManualModal] = useState(false);
+  const [modalInitialCustomer, setModalInitialCustomer] = useState<ShopCustomerProfile | null>(null);
   const [confirmDeleteSubId, setConfirmDeleteSubId] = useState<string | null>(null);
+
+  // Send/resend gift announcement email modal state
+  const [giftEmailSub, setGiftEmailSub] = useState<ShopSubscription | null>(null);
+  const [giftEmailReason, setGiftEmailReason] = useState<ShopSubscriptionGiftReason>('off_site_subscriber');
+  const [giftEmailMsg, setGiftEmailMsg] = useState('');
+  const [giftEmailSubjectOverride, setGiftEmailSubjectOverride] = useState('');
+  const [giftEmailBodyOverride, setGiftEmailBodyOverride] = useState('');
+  const [sendingGiftEmail, setSendingGiftEmail] = useState(false);
 
   useEffect(() => {
     setMailClubSubView(initialSubView);
   }, [initialSubView]);
+
+  useEffect(() => {
+    if (initialGiftCustomer) {
+      setMailClubSubView('subscribers');
+      setModalInitialCustomer(initialGiftCustomer);
+      setShowManualModal(true);
+    }
+  }, [initialGiftCustomer]);
+
+  const openGiftAnnouncementModal = (sub: ShopSubscription) => {
+    setGiftEmailSub(sub);
+    setGiftEmailReason(sub.giftReason || 'off_site_subscriber');
+    setGiftEmailMsg(sub.giftPersonalMessage || '');
+    setGiftEmailSubjectOverride('');
+    setGiftEmailBodyOverride('');
+  };
+
+  const handleConfirmSendGiftAnnouncement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!giftEmailSub) return;
+    setSendingGiftEmail(true);
+    try {
+      const now = Date.now();
+      const updatedDraft: ShopSubscription = {
+        ...giftEmailSub,
+        giftReason: giftEmailReason,
+        giftPersonalMessage: giftEmailMsg.trim() || undefined,
+      };
+      const mailRes = await sendShopTemplateEmail({
+        settings,
+        templateKey: 'subscription_gifted',
+        to: giftEmailSub.customerEmail,
+        variables: buildSubscriptionEmailVariables(updatedDraft),
+        ...(giftEmailSubjectOverride.trim() ? { subjectOverride: giftEmailSubjectOverride.trim() } : {}),
+        ...(giftEmailBodyOverride.trim() ? { bodyOverride: giftEmailBodyOverride.trim() } : {}),
+        isTest: Boolean(giftEmailSub.isTest),
+      });
+      await onSaveSubscription?.({
+        ...updatedDraft,
+        ...(mailRes.sent ? { giftAnnouncementSentAt: now } : {}),
+        updatedAt: now,
+      });
+      showToast(
+        mailRes.sent
+          ? `E-mail d’annonce d’accès offert envoyé à ${giftEmailSub.customer.fullName} (${giftEmailSub.customerEmail}) !`
+          : `Motif enregistré, mais l’e-mail n’a pas pu partir (vérifie la configuration SMTP/Brevo).`
+      );
+      setGiftEmailSub(null);
+    } catch (err: any) {
+      showToast(err?.message || 'Impossible d’envoyer l’e-mail d’annonce.');
+    } finally {
+      setSendingGiftEmail(false);
+    }
+  };
 
   const metrics = useMemo(() => {
     const realSubs = subscriptions.filter((s) => !s.isTest);
@@ -1091,10 +1165,26 @@ export const ShopAdminSubscriptionsTab: React.FC<ShopAdminSubscriptionsTabProps>
                       )}
 
                       {isGifted && (
-                        <span className="px-2.5 py-0.5 rounded-lg border border-rose-200 bg-rose-50 text-[#B82E3D] text-[11px] font-bold inline-flex items-center gap-1">
-                          <Gift className="w-3 h-3" />
-                          <span>Offert · Hors CA</span>
-                        </span>
+                        <>
+                          <span className="px-2.5 py-0.5 rounded-lg border border-rose-200 bg-rose-50 text-[#B82E3D] text-[11px] font-bold inline-flex items-center gap-1">
+                            <Gift className="w-3 h-3" />
+                            <span>Offert · Hors CA</span>
+                          </span>
+                          <span
+                            className={`px-2.5 py-0.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 ${
+                              sub.giftReason === 'contest_prize'
+                                ? 'border-amber-300 bg-amber-50 text-amber-900'
+                                : 'border-[#C6DAD2] bg-[#EEF6F3] text-[#21463A]'
+                            }`}
+                          >
+                            {sub.giftReason === 'contest_prize' ? (
+                              <Trophy className="w-3 h-3 text-[#C99A3B]" />
+                            ) : (
+                              <UserCheck className="w-3 h-3 text-[#21463A]" />
+                            )}
+                            <span>{getGiftReasonMetadata(sub.giftReason).badgeLabel}</span>
+                          </span>
+                        </>
                       )}
 
                       {isCash && (
@@ -1169,6 +1259,13 @@ export const ShopAdminSubscriptionsTab: React.FC<ShopAdminSubscriptionsTabProps>
                           <span>Période &amp; droit au Mail Club :</span>
                         </p>
                         <p className="font-semibold leading-snug">{tenure.entitlementSummary}</p>
+                        {isGifted && (
+                          <p className="text-[11px] text-[#5C534A]">
+                            {sub.giftAnnouncementSentAt
+                              ? `✅ E-mail d’annonce envoyé le ${formatDateFr(sub.giftAnnouncementSentAt)}`
+                              : '📧 E-mail d’annonce pas encore envoyé'}
+                          </p>
+                        )}
                         {isOneTimePack && !isManualNoCard && (
                           <p className="text-[11px] text-[#5C534A]">
                             {sub.continuationEmailSentAt
@@ -1231,6 +1328,22 @@ export const ShopAdminSubscriptionsTab: React.FC<ShopAdminSubscriptionsTabProps>
                     )}
 
                     {/* MANUAL (GIFT / CASH) SPECIFIC ACTIONS */}
+                    {isGifted && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => openGiftAnnouncementModal(sub)}
+                        className="px-3 py-1.5 rounded-xl bg-[#FAF6EE] hover:bg-[#F3E9D2] border border-[#C99A3B]/65 text-xs font-bold text-[#1D3B31] cursor-pointer inline-flex items-center gap-1.5"
+                      >
+                        <Send className="w-3.5 h-3.5 text-[#B82E3D]" />
+                        <span>
+                          {sub.giftAnnouncementSentAt
+                            ? 'Renvoyer l’annonce'
+                            : 'Envoyer l’e-mail d’annonce'}
+                        </span>
+                      </button>
+                    )}
+
                     {isManualNoCard && isCash && !isOneTimePack && sub.status !== 'cancelled' && (
                       <button
                         type="button"
@@ -1660,14 +1773,166 @@ export const ShopAdminSubscriptionsTab: React.FC<ShopAdminSubscriptionsTabProps>
       {showManualModal && onSaveSubscription && (
         <ShopAdminManualSubscriptionModal
           customers={customers}
+          initialCustomer={modalInitialCustomer}
           mailClubSettings={mailClubSettings}
           storeSettings={settings}
           onSaveSubscription={onSaveSubscription}
           onSaveCustomer={onSaveCustomer}
-          onClose={() => setShowManualModal(false)}
+          onClose={() => {
+            setShowManualModal(false);
+            setModalInitialCustomer(null);
+            onClearInitialGiftCustomer?.();
+          }}
           showToast={showToast}
         />
       )}
+
+      {giftEmailSub && (() => {
+        const baseTpl =
+          settings.companySettings?.emailTemplates?.subscription_gifted ||
+          DEFAULT_EMAIL_TEMPLATES.subscription_gifted;
+        const previewVars = buildSubscriptionEmailVariables({
+          ...giftEmailSub,
+          giftReason: giftEmailReason,
+          giftPersonalMessage: giftEmailMsg.trim() || undefined,
+        });
+        const fill = (raw: string) =>
+          Object.entries(previewVars)
+            .reduce((acc, [k, v]) => acc.replace(new RegExp(`\\{${k}\\}`, 'g'), v), raw)
+            .replace(/\n{3,}/g, '\n\n')
+            .trim();
+        const defaultSubject = fill(baseTpl.subject);
+        const defaultBody = fill(baseTpl.body);
+
+        return (
+          <div
+            className="fixed inset-0 z-[130] bg-[#1E1B18]/65 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5"
+            role="dialog"
+            aria-modal="true"
+            onClick={() => setGiftEmailSub(null)}
+          >
+            <form
+              onSubmit={handleConfirmSendGiftAnnouncement}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-xl max-h-[90dvh] bg-[#FCFBF8] rounded-[24px] border border-[#E5DDD0] shadow-2xl flex flex-col overflow-hidden"
+            >
+              <div className="px-5 py-4 bg-[#21463A] text-white flex items-center justify-between gap-3 shrink-0">
+                <div className="min-w-0">
+                  <p className="text-xs text-[#F5DFB0] font-medium">
+                    Annonce Mail Club offert · {giftEmailSub.subscriptionNumber}
+                  </p>
+                  <h3 className="font-editorial text-lg font-bold leading-snug truncate">
+                    Envoyer l’e-mail à {giftEmailSub.customer.fullName}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setGiftEmailSub(null)}
+                  aria-label="Fermer"
+                  className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+                <div className="text-xs text-[#5C534A] bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl p-3">
+                  Destinataire : <strong className="text-[#1E1B18]">{giftEmailSub.customerEmail}</strong> ·{' '}
+                  Formule : <strong className="text-[#21463A]">{giftEmailSub.formulaName}</strong> ·{' '}
+                  Durée : <strong className="text-[#1E1B18]">{previewVars.duree_offerte}</strong>
+                </div>
+
+                <div className="space-y-2">
+                  <span className="block text-xs font-bold text-[#1E1B18]">
+                    Motif indiqué dans l’e-mail
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {GIFT_REASON_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setGiftEmailReason(opt.id)}
+                        className={`p-2.5 rounded-xl border text-left text-xs font-bold cursor-pointer transition-all ${
+                          giftEmailReason === opt.id
+                            ? 'bg-[#FFF7F5] border-[#B82E3D] text-[#B82E3D]'
+                            : 'bg-white border-[#E5DDD0] text-[#37322D] hover:bg-[#FAF7F2]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-[#37322D]">
+                    Message personnalisé (facultatif)
+                  </span>
+                  <textarea
+                    rows={2}
+                    maxLength={1000}
+                    value={giftEmailMsg}
+                    onChange={(e) => setGiftEmailMsg(e.target.value)}
+                    placeholder="Ex : Bravo pour ta victoire au jeu concours !"
+                    className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-white text-xs text-[#1E1B18] resize-none"
+                  />
+                </label>
+
+                <label className="block space-y-1">
+                  <span className="text-[11px] font-bold text-[#5C534A]">
+                    Objet (laisser vide pour le texte par défaut)
+                  </span>
+                  <input
+                    type="text"
+                    value={giftEmailSubjectOverride}
+                    onChange={(e) => setGiftEmailSubjectOverride(e.target.value)}
+                    placeholder={defaultSubject}
+                    className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-white text-xs text-[#1E1B18]"
+                  />
+                </label>
+
+                <label className="block space-y-1">
+                  <span className="text-[11px] font-bold text-[#5C534A]">
+                    Contenu de l’e-mail (modifiable pour cet envoi)
+                  </span>
+                  <textarea
+                    rows={6}
+                    value={giftEmailBodyOverride}
+                    onChange={(e) => setGiftEmailBodyOverride(e.target.value)}
+                    placeholder={defaultBody}
+                    className="w-full px-3 py-2 rounded-xl border border-[#D6CEC2] bg-white text-xs text-[#1E1B18] leading-relaxed"
+                  />
+                </label>
+
+                {!giftEmailBodyOverride.trim() && (
+                  <div className="p-3 rounded-xl bg-white border border-[#E5DDD0] text-[11px] text-[#37322D] whitespace-pre-wrap leading-relaxed max-h-36 overflow-y-auto">
+                    <p className="font-bold text-[#21463A] mb-1">Aperçu : {defaultSubject}</p>
+                    {defaultBody}
+                  </div>
+                )}
+              </div>
+
+              <div className="px-5 py-3 border-t border-[#EFE8DC] bg-[#FAF7F2] flex items-center justify-end gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setGiftEmailSub(null)}
+                  className="px-4 py-2 rounded-xl border border-[#D6CEC2] bg-white text-xs font-semibold text-[#5C534A] cursor-pointer"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={sendingGiftEmail}
+                  className="px-4 py-2 rounded-xl bg-[#21463A] hover:bg-[#18352C] disabled:opacity-60 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>{sendingGiftEmail ? 'Envoi…' : 'Envoyer l’e-mail'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        );
+      })()}
         </>
       )}
     </div>

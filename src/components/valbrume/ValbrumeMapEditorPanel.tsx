@@ -1179,17 +1179,46 @@ export const ValbrumeMapEditorPanel: React.FC<ValbrumeMapEditorPanelProps> = ({
                     <span>Nom sur carte</span>
                   </label>
                   {selectedBuilding.category === 'habitation' && (
-                    <label className="col-span-2 flex items-center gap-1.5 cursor-pointer text-[#1E5643] font-semibold">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(selectedBuilding.isOccupied)}
-                        onChange={(e) =>
-                          onUpdateBuilding(selectedBuilding.id, { isOccupied: e.target.checked })
-                        }
-                        className="accent-[#2E7D5B]"
-                      />
-                      <span>Maison occupée (sans nom requis)</span>
-                    </label>
+                    <>
+                      <label className="col-span-2 flex items-center gap-1.5 cursor-pointer text-[#1E5643] font-semibold">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(selectedBuilding.isOccupied)}
+                          onChange={(e) =>
+                            onUpdateBuilding(selectedBuilding.id, { isOccupied: e.target.checked })
+                          }
+                          className="accent-[#2E7D5B]"
+                        />
+                        <span>Maison occupée (anonyme en public)</span>
+                      </label>
+                      <label className="col-span-2 block">
+                        <span className="text-[10.5px] text-[#6A5C4D]">
+                          N° abonné(e) résident(e) anonyme
+                        </span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={99999}
+                          placeholder="Ex: 12 (affiché : n° 012)"
+                          value={selectedBuilding.residentNumber ?? ''}
+                          onChange={(e) => {
+                            const val = e.target.value.trim();
+                            if (!val) {
+                              onUpdateBuilding(selectedBuilding.id, { residentNumber: undefined });
+                              return;
+                            }
+                            const n = Number.parseInt(val, 10);
+                            if (Number.isFinite(n) && n >= 1) {
+                              onUpdateBuilding(selectedBuilding.id, {
+                                residentNumber: Math.min(99999, n),
+                                isOccupied: true,
+                              });
+                            }
+                          }}
+                          className="mt-0.5 w-full px-2 py-1 rounded border border-[#D4C5AA] bg-white tabular-nums"
+                        />
+                      </label>
+                    </>
                   )}
                   <label className="block">
                     <span className="text-[10.5px] text-[#6A5C4D]">Numéro repère</span>

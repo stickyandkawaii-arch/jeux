@@ -1316,6 +1316,7 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
           return (
             <text
               key={`st-lbl-${st.id}`}
+              data-street-id={st.id}
               data-print-exclude={st.isHidden || st.isProvisional ? 'true' : undefined}
               fontSize={st.roadType === 'main' ? '10.2' : '9.2'}
               fontWeight="600"
@@ -1342,7 +1343,7 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
 
       {/* 4C. ACTIVE WALKING ROUTE PATH (Excluded from blank A5 print, included in itinerary print) */}
       {!editMode && activeRoute && activeRoute.points.length >= 2 && (
-        <g data-print-exclude="true" data-route-overlay="true" pointerEvents="none">
+        <g data-print-exclude="true" data-route-overlay="true" data-route-path-group="true" pointerEvents="none">
           <path
             d={buildSvgRoutePath(activeRoute.points)}
             fill="none"
@@ -1409,10 +1410,14 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
           const adminCanClickHab = isAdminHabitationInteractive && isHab;
           const isNonPublic = Boolean(b.isHidden || b.isProvisional);
           const isRoutePickable = Boolean(!editMode && routePickMode && !isNonPublic);
+          const isAnonymousOccupied = Boolean(
+            isHab && (b.isOccupied || (typeof b.residentNumber === 'number' && b.residentNumber >= 1))
+          );
           const clickable = editMode
             ? activeTool === 'select'
             : b.isClickable ||
               isMyHome ||
+              isAnonymousOccupied ||
               adminCanClickHab ||
               isRoutePickable ||
               (hasHabOverlay && isHab && habOverlayMatch);
@@ -1439,6 +1444,7 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
             } else if (
               b.isClickable ||
               isMyHome ||
+              isAnonymousOccupied ||
               adminCanClickHab ||
               isRoutePickable ||
               (hasHabOverlay && isHab && habOverlayMatch)
@@ -1686,7 +1692,7 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
 
       {/* 6B. ACTIVE WALKING ROUTE START (A) & END (B) MARKERS (Excluded from blank A5 print, included in itinerary print) */}
       {!editMode && (activeRoute || routeOriginPoint || routeDestinationPoint) && (
-        <g data-print-exclude="true" data-route-overlay="true" pointerEvents="none">
+        <g data-print-exclude="true" data-route-overlay="true" data-route-markers-group="true" pointerEvents="none">
           {(() => {
             const start =
               activeRoute && activeRoute.points.length >= 2
@@ -1808,7 +1814,7 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
       {/* END CLIPPED MAP INTERIOR */}
 
       {/* 8. DOUBLE CARTOGRAPHIC FRAME + MARGIN INDEX LETTERS (A–F, 1–4) */}
-      <g pointerEvents="none">
+      <g pointerEvents="none" data-itinerary-hide="true">
         <rect
           x={margin}
           y={margin}
@@ -1894,7 +1900,7 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
       </g>
 
       {/* 9. TOP-LEFT MUNICIPAL CARTOUCHE + IMPORTED ARMOIRIES (No provisional crest) */}
-      <g transform="translate(48, 46)" pointerEvents="none">
+      <g transform="translate(48, 46)" pointerEvents="none" data-itinerary-hide="true">
         <rect
           x="0"
           y="0"
@@ -2035,7 +2041,7 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
           };
 
           return (
-            <g transform={`translate(46, ${legY})`}>
+            <g transform={`translate(46, ${legY})`} data-itinerary-hide="true">
               <rect
                 x="0"
                 y="0"
@@ -2265,7 +2271,7 @@ export const ValbrumeMapSvg: React.FC<ValbrumeMapSvgProps> = ({
 
       {/* 11. BOTTOM-RIGHT COMPASS ROSE (ROSE DES VENTS) & SCALE BAR */}
       {mapData.meta.showCompass && (
-        <g transform={`translate(${vw - 148}, ${vh - 156})`} pointerEvents="none">
+        <g transform={`translate(${vw - 148}, ${vh - 156})`} pointerEvents="none" data-itinerary-hide="true">
           <rect
             x="0"
             y="0"
