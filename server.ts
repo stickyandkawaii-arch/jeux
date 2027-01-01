@@ -198,12 +198,13 @@ const DEFAULT_CANONICAL_POST_INTERACTIONS = [
   {
     id: "post-janvier-coffre",
     shortCode: "JANVIER",
-    title: "Le Coffre de Janvier",
-    monthLabel: "Janvier",
+    title: "Le Coffre de Janvier 2027",
+    monthLabel: "Janvier 2027",
     description:
-      "Saisissez le code secret à 4 chiffres décrypté dans votre courrier de Janvier pour déverrouiller le coffre et vérifier votre résultat.",
+      "Saisissez le code secret à 4 chiffres décrypté dans votre courrier de Janvier 2027 pour déverrouiller le coffre et vérifier votre résultat.",
     interactionType: "vault_code",
-    accessType: "public",
+    accessType: "subscribers",
+    accessTier: "resident",
     isDraft: false,
     createdAt: 1767225600000,
     updatedAt: 1767225600000,
@@ -211,16 +212,16 @@ const DEFAULT_CANONICAL_POST_INTERACTIONS = [
       codeLength: 4,
       secretCode: "2026",
       maxAttempts: 0,
-      wrongCodeMessage: "Ce code ne correspond pas au coffre de Janvier. Vérifiez votre décryptage et réessayez.",
+      wrongCodeMessage: "Ce code ne correspond pas au coffre de Janvier 2027. Vérifiez votre décryptage et réessayez.",
       soundEnabled: true,
     },
     resultPage: {
-      headline: "Le coffre de Janvier est ouvert !",
-      subtitle: "Courrier du Mail Club · Édition de Janvier",
+      headline: "Le coffre de Janvier 2027 est ouvert !",
+      subtitle: "Courrier du Mail Club · Édition de Janvier 2027",
       body: "Félicitations ! Vous avez trouvé la bonne combinaison du coffre postal.\n\nVoici votre contenu exclusif réservé aux lecteurs attentifs du Mail Club.",
       ctaLabel: "Visiter la boutique Sticky & Kawaii",
       ctaUrl: "https://stickyandkawaii.eu",
-      stampTitle: "Bureau de Poste Sticky & Kawaii · Janvier",
+      stampTitle: "Bureau de Poste Sticky & Kawaii · Janvier 2027",
     },
     stats: {
       visitsCount: 0,
@@ -1194,14 +1195,1580 @@ async function startServer() {
   // BUREAU DE POSTE VIRTUEL (MAIL CLUB INTERACTIONS & LOGS) ENDPOINTS
   // =========================================================================
 
-  app.get("/api/post-interactions", (req, res) => {
+  // Server-only answer keys for municipal investigation reports (NEVER exposed to the client)
+  const normalizeReportText = (val: unknown): string =>
+    String(val || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+  const normalizeReportArchiveCode = (val: unknown): string =>
+    String(val || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "");
+
+  const FRENCH_MONTH_MAP: Record<string, string> = {
+    janvier: "01",
+    janv: "01",
+    fevrier: "02",
+    fevr: "02",
+    fev: "02",
+    mars: "03",
+    avril: "04",
+    avr: "04",
+    mai: "05",
+    juin: "06",
+    juillet: "07",
+    juil: "07",
+    aout: "08",
+    septembre: "09",
+    sept: "09",
+    sep: "09",
+    octobre: "10",
+    oct: "10",
+    novembre: "11",
+    nov: "11",
+    decembre: "12",
+    dec: "12",
+  };
+
+  const normalizeFrenchMonth = (rawMonth: unknown): string => {
+    const clean = normalizeReportText(rawMonth);
+    if (!clean) return "";
+    if (/^\d{1,2}$/.test(clean)) {
+      const n = Number(clean);
+      if (n >= 1 && n <= 12) return String(n).padStart(2, "0");
+    }
+    return FRENCH_MONTH_MAP[clean] || clean;
+  };
+
+  const normalizeReportDate = (val: unknown): string => {
+    // Support structured { day, month, year } 3-field date inputs
+    if (val && typeof val === "object" && !Array.isArray(val)) {
+      const obj = val as Record<string, unknown>;
+      const d = String(obj.day || "").replace(/\D/g, "");
+      const m = normalizeFrenchMonth(obj.month);
+      const y = String(obj.year || "").replace(/\D/g, "");
+      if (!d || !m || !y) return "";
+      const dn = Number(d);
+      if (dn < 1 || dn > 31 || !/^\d{2}$/.test(m) || y.length !== 4) return "";
+      return `${y}-${m}-${String(dn).padStart(2, "0")}`;
+    }
+
+    const raw = String(val || "").trim();
+    if (!raw) return "";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+
+    const frNum = raw.match(/^(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{4})$/);
+    if (frNum) {
+      return `${frNum[3]}-${frNum[2].padStart(2, "0")}-${frNum[1].padStart(2, "0")}`;
+    }
+
+    // e.g. "24 octobre 1958"
+    const frWord = normalizeReportText(raw).match(/^(\d{1,2})\s+([a-z]+)\s+(\d{4})$/);
+    if (frWord) {
+      const mm = normalizeFrenchMonth(frWord[2]);
+      if (/^\d{2}$/.test(mm)) {
+        return `${frWord[3]}-${mm}-${frWord[1].padStart(2, "0")}`;
+      }
+    }
+    return raw;
+  };
+
+  const normalizeBoxNumber = (val: unknown): string =>
+    String(val || "")
+      .toLowerCase()
+      .replace(/caisse|numero|num|n°|no|#/g, "")
+      .replace(/\D/g, "")
+      .replace(/^0+(?=\d)/, "");
+
+  // Tolerant 4-group synonym validation for Q2 (causes of closure + reason it never reopened)
+  const validateMoulinCauses = (raw: unknown): boolean => {
+    const text = normalizeReportText(raw);
+    if (text.length < 15) return false;
+
+    const hasSecurity =
+      /(securit|proteg|protect|mecanism|non securis|insuffisamment securis|danger|rouage|engrenage|accident)/.test(
+        text
+      );
+    const hasElectricity =
+      /(electri|cablage|circuit|branchement|installation.*vetust|reseau.*vetust|fils?.*vetust)/.test(
+        text
+      );
+    const hasSanitary =
+      /(sanitair|hygien|salubrit|insalubr|stockage|cereal|farine|grain|exigence)/.test(
+        text
+      );
+    const hasCost =
+      /(cout|cher|financier|argent|budget|depense|fonds|moyens?|prix|onereux|trop elev|trop important|ruineu|rentab|inabordab|somme|reparation|frais|investiss)/.test(
+        text
+      );
+
+    return hasSecurity && hasElectricity && hasSanitary && hasCost;
+  };
+
+  const MUNICIPAL_REPORT_VALIDATORS: Record<
+    string,
+    {
+      validate: (answers: Record<string, any>) => Record<string, boolean>;
+      defaultResultPage: Record<string, any>;
+    }
+  > = {
+    "post-valbrume-moulin-2027-02": {
+      validate: (answers: Record<string, any>) => {
+        const q1Date = normalizeReportDate(answers?.q1);
+        const q2Ok = validateMoulinCauses(answers?.q2);
+        const q3Date = normalizeReportDate(answers?.q3);
+        const q4Date = normalizeReportDate(answers?.q4);
+
+        // Q5: two box numbers (14 and 19) in any order
+        let b1 = "";
+        let b2 = "";
+        if (answers?.q5 && typeof answers.q5 === "object" && !Array.isArray(answers.q5)) {
+          b1 = normalizeBoxNumber(answers.q5.box1);
+          b2 = normalizeBoxNumber(answers.q5.box2);
+        } else if (Array.isArray(answers?.q5)) {
+          b1 = normalizeBoxNumber(answers.q5[0]);
+          b2 = normalizeBoxNumber(answers.q5[1]);
+        } else if (typeof answers?.q5 === "string") {
+          const nums = answers.q5.match(/\d+/g) || [];
+          b1 = normalizeBoxNumber(nums[0] || "");
+          b2 = normalizeBoxNumber(nums[1] || "");
+        }
+        const q5Ok =
+          (b1 === "14" && b2 === "19") || (b1 === "19" && b2 === "14");
+
+        // Q6: É. Lambert / E. Lambert / E Lambert / Lambert
+        const q6Norm = normalizeReportText(answers?.q6);
+        const q6Ok = q6Norm === "e lambert" || q6Norm === "lambert";
+
+        // Q7: D-178 (spaces & dashes optional)
+        const q7Code = normalizeReportArchiveCode(answers?.q7);
+
+        // Q8: B-3-T12 (spaces & dashes optional)
+        const q8Code = normalizeReportArchiveCode(answers?.q8);
+
+        // Q9: 15 septembre 1998
+        const q9Date = normalizeReportDate(answers?.q9);
+
+        return {
+          q1: q1Date === "1958-10-24",
+          q2: q2Ok,
+          q3: q3Date === "1958-10-22",
+          q4: q4Date === "1958-10-23",
+          q5: q5Ok,
+          q6: q6Ok,
+          q7: q7Code === "D178",
+          q8: q8Code === "B3T12",
+          q9: q9Date === "1998-09-15",
+        };
+      },
+      defaultResultPage: {
+        headline: "Mission accomplie — Les plans du moulin ont été retrouvés",
+        subtitle: "MAIRIE DE VALBRUME",
+        body: "Madame, Monsieur,\n\nGrâce à votre rapport, les archives municipales ont pu retrouver les plans du mécanisme de l’ancien moulin de Valbrume. Ces documents nous permettront de mieux comprendre son fonctionnement et d’étudier les possibilités de préserver ce précieux patrimoine.\n\nEn remerciement de votre aide, j’ai demandé aux archives municipales de vous transmettre une reproduction du document retrouvé. Vous pourrez désormais la conserver dans votre collection personnelle.\n\nJe vous remercie pour votre contribution à la mémoire de notre village.",
+        stampTitle: "Archives municipales · Mairie de Valbrume",
+        bodyFontStyle: "standard",
+        signatureName: "Henri Delcourt",
+        signatureTitle: "Maire de Valbrume",
+      },
+    },
+  };
+
+  // =========================================================================
+  // PROTECTED MUNICIPAL ARCHIVES & REWARD COLLECTION (OUTSIDE public/)
+  // =========================================================================
+  const PRIVATE_ARCHIVES_DIR = path.join(process.cwd(), "private_archives");
+  const SHARED_ARCHIVE_REWARDS_FILE = path.join(
+    process.cwd(),
+    "shared_archive_rewards.json"
+  );
+
+  const ARCHIVE_REWARD_CATALOG: Record<
+    string,
+    {
+      id: string;
+      interactionId: string;
+      title: string;
+      editionLabel: string;
+      files: {
+        png: { fileName: string; mimeType: string };
+        pdf: { fileName: string; mimeType: string };
+      };
+    }
+  > = {
+    "valbrume-janvier-rapport-1932": {
+      id: "valbrume-janvier-rapport-1932",
+      interactionId: "post-janvier-coffre",
+      title: "Le rapport confidentiel d’Auguste",
+      editionLabel: "Janvier 2027",
+      files: {
+        png: {
+          fileName: "rapport-enquete-1932-valbrume.png",
+          mimeType: "image/png",
+        },
+        pdf: {
+          fileName: "Valbrume_Rapport_enquete_1932.pdf",
+          mimeType: "application/pdf",
+        },
+      },
+    },
+    "valbrume-moulin-plans-2027-02": {
+      id: "valbrume-moulin-plans-2027-02",
+      interactionId: "post-valbrume-moulin-2027-02",
+      title: "Les plans retrouvés du moulin",
+      editionLabel: "Février 2027",
+      files: {
+        png: {
+          fileName: "plans-retrouves-moulin-valbrume.png",
+          mimeType: "image/png",
+        },
+        pdf: {
+          fileName: "plans-retrouves-moulin-valbrume.pdf",
+          mimeType: "application/pdf",
+        },
+      },
+    },
+  };
+
+  function getArchiveRewardIdForInteraction(interactionId: string): string | null {
+    const entry = Object.values(ARCHIVE_REWARD_CATALOG).find(
+      (r) => r.interactionId === interactionId
+    );
+    return entry?.id || null;
+  }
+
+  function loadSharedArchiveRewards(): any[] {
     try {
-      const interactions = loadSharedPostInteractions();
+      if (fs.existsSync(SHARED_ARCHIVE_REWARDS_FILE)) {
+        const parsed = JSON.parse(
+          fs.readFileSync(SHARED_ARCHIVE_REWARDS_FILE, "utf-8")
+        );
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {
+      console.error("Failed to read shared_archive_rewards.json:", e);
+    }
+    return [];
+  }
+
+  function saveSharedArchiveRewards(rewards: any[]) {
+    fs.writeFileSync(
+      SHARED_ARCHIVE_REWARDS_FILE,
+      JSON.stringify(rewards, null, 2),
+      "utf-8"
+    );
+  }
+
+  function getArchiveFilePresence(rewardId: string): {
+    hasPng: boolean;
+    hasPdf: boolean;
+  } {
+    const def = ARCHIVE_REWARD_CATALOG[rewardId];
+    if (!def) return { hasPng: false, hasPdf: false };
+    const pngPath = path.join(PRIVATE_ARCHIVES_DIR, def.files.png.fileName);
+    const pdfPath = path.join(PRIVATE_ARCHIVES_DIR, def.files.pdf.fileName);
+    return {
+      hasPng: fs.existsSync(pngPath),
+      hasPdf: fs.existsSync(pdfPath),
+    };
+  }
+
+  function decorateArchiveReward(record: any) {
+    const presence = getArchiveFilePresence(record.id);
+    return {
+      id: record.id,
+      interactionId: record.interactionId,
+      userEmail: record.userEmail,
+      title: record.title,
+      editionLabel: record.editionLabel,
+      awardedAt: record.awardedAt,
+      hasPng: presence.hasPng,
+      hasPdf: presence.hasPdf,
+    };
+  }
+
+  async function queryFirestoreEqualsServer(
+    collectionName: string,
+    fieldPath: string,
+    stringValue: string,
+    bearerToken?: string
+  ): Promise<any[]> {
+    const fbCfg = getFirebaseProjectConfig();
+    if (!fbCfg || !stringValue) return [];
+    const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+      fbCfg.projectId
+    )}/databases/${encodeURIComponent(fbCfg.databaseId)}/documents:runQuery${
+      fbCfg.apiKey ? `?key=${encodeURIComponent(fbCfg.apiKey)}` : ""
+    }`;
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (bearerToken) {
+      headers.Authorization = `Bearer ${bearerToken}`;
+    }
+    try {
+      const resp = await fetch(url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          structuredQuery: {
+            from: [{ collectionId: collectionName }],
+            where: {
+              fieldFilter: {
+                field: { fieldPath },
+                op: "EQUAL",
+                value: { stringValue },
+              },
+            },
+            limit: 50,
+          },
+        }),
+      });
+      if (!resp.ok) return [];
+      const rows: any = await resp.json().catch(() => []);
+      if (!Array.isArray(rows)) return [];
+      const out: any[] = [];
+      for (const row of rows) {
+        const fields = row?.document?.fields;
+        if (!fields || typeof fields !== "object") continue;
+        const decoded: Record<string, any> = {};
+        for (const [k, v] of Object.entries(fields)) {
+          decoded[k] = decodeFirestoreRestValueServer(v);
+        }
+        out.push(decoded);
+      }
+      return out;
+    } catch {
+      return [];
+    }
+  }
+
+  function evaluateMailClubSubscriptions(
+    subs: any[],
+    cleanEmail: string
+  ): { hasActiveSub: boolean; isResident: boolean } {
+    let hasActiveSub = false;
+    let isResident = false;
+    for (const s of subs) {
+      const subEmail = String(s?.customerEmail || s?.customer?.email || "")
+        .trim()
+        .toLowerCase();
+      if (subEmail !== cleanEmail) continue;
+      if (s?.status !== "active") continue;
+      hasActiveSub = true;
+      const hay = `${s?.formulaId || ""} ${s?.formulaName || ""}`.toLowerCase();
+      if (
+        hay.includes("résident") ||
+        hay.includes("resident") ||
+        hay.includes("mousquetaire") ||
+        hay.includes("2")
+      ) {
+        isResident = true;
+      }
+    }
+    return { hasActiveSub, isResident };
+  }
+
+  function getServerMailClubTier(email: string): {
+    hasAccess: boolean;
+    isAdmin: boolean;
+    isResident: boolean;
+    isVoyageur: boolean;
+  } {
+    const clean = String(email || "").trim().toLowerCase();
+    if (!clean) {
+      return { hasAccess: false, isAdmin: false, isResident: false, isVoyageur: false };
+    }
+    if (MAIL_CLUB_ADMIN_EMAILS.has(clean)) {
+      return { hasAccess: true, isAdmin: true, isResident: true, isVoyageur: true };
+    }
+    const localSubs = loadJsonArrayFile(SHARED_SHOP_SUBSCRIPTIONS_FILE);
+    const evaluated = evaluateMailClubSubscriptions(localSubs, clean);
+    return {
+      hasAccess: evaluated.hasActiveSub,
+      isAdmin: false,
+      isResident: evaluated.isResident,
+      isVoyageur: evaluated.hasActiveSub,
+    };
+  }
+
+  async function getServerMailClubTierAsync(
+    email: string,
+    bearerToken?: string,
+    uid?: string
+  ): Promise<{
+    hasAccess: boolean;
+    isAdmin: boolean;
+    isResident: boolean;
+    isVoyageur: boolean;
+  }> {
+    const clean = String(email || "").trim().toLowerCase();
+    if (!clean) {
+      return { hasAccess: false, isAdmin: false, isResident: false, isVoyageur: false };
+    }
+    if (MAIL_CLUB_ADMIN_EMAILS.has(clean)) {
+      return { hasAccess: true, isAdmin: true, isResident: true, isVoyageur: true };
+    }
+
+    const localSubs = loadJsonArrayFile(SHARED_SHOP_SUBSCRIPTIONS_FILE);
+    const fsByEmail = await queryFirestoreEqualsServer(
+      "shop_subscriptions",
+      "customerEmail",
+      clean,
+      bearerToken
+    );
+    const fsByUid = uid
+      ? await queryFirestoreEqualsServer("shop_subscriptions", "customerUid", uid, bearerToken)
+      : [];
+
+    // Deduplicate subscriptions preferring Firestore live status when same id exists
+    const byId = new Map<string, any>();
+    for (const s of localSubs) {
+      const id = String(s?.id || "");
+      if (id) byId.set(id, s);
+    }
+    for (const s of [...fsByEmail, ...fsByUid]) {
+      const id = String(s?.id || `${s?.customerEmail || ""}-${s?.formulaId || ""}`);
+      byId.set(id, s);
+    }
+    const evaluated = evaluateMailClubSubscriptions(Array.from(byId.values()), clean);
+    return {
+      hasAccess: evaluated.hasActiveSub,
+      isAdmin: false,
+      isResident: evaluated.isResident,
+      isVoyageur: evaluated.hasActiveSub,
+    };
+  }
+
+  function hasServerResidentAccess(email: string): boolean {
+    return getServerMailClubTier(email).isResident;
+  }
+
+  async function hasServerResidentAccessAsync(
+    email: string,
+    bearerToken?: string,
+    uid?: string
+  ): Promise<boolean> {
+    const tier = await getServerMailClubTierAsync(email, bearerToken, uid);
+    return tier.isResident;
+  }
+
+  // ======================================================
+  // MON CARNET DE TAMPONS (REWARD STAMPS — SERVER-VERIFIED)
+  // ======================================================
+  const SHARED_PASSPORT_STAMPS_FILE = path.join(process.cwd(), "shared_passport_stamps.json");
+  const SHARED_MEMBER_STAMPS_FILE = path.join(process.cwd(), "shared_member_stamps.json");
+  const SHARED_DELETED_PASSPORT_STAMPS_FILE = path.join(
+    process.cwd(),
+    "shared_deleted_passport_stamps.json"
+  );
+  const SHARED_STAMP_RESETS_FILE = path.join(process.cwd(), "shared_stamp_resets.json");
+
+  function getResetCutoffTimestamp(
+    userEmail: string,
+    opts: { stampId?: string; rewardId?: string; interactionId?: string }
+  ): number {
+    const cleanEmail = String(userEmail || "").trim().toLowerCase();
+    if (!cleanEmail) return 0;
+    const resets = loadJsonArrayFile(SHARED_STAMP_RESETS_FILE);
+    let maxReset = 0;
+    for (const r of resets) {
+      if (String(r?.userEmail || "").trim().toLowerCase() !== cleanEmail) continue;
+      const matches =
+        (opts.stampId && r?.stampId === opts.stampId) ||
+        (opts.rewardId && r?.rewardId === opts.rewardId) ||
+        (opts.interactionId && r?.interactionId === opts.interactionId);
+      if (matches) {
+        const ts = Number(r?.resetAt) || 0;
+        if (ts > maxReset) maxReset = ts;
+      }
+    }
+    return maxReset;
+  }
+
+  const DEFAULT_PASSPORT_STAMPS: any[] = [
+    {
+      id: "stamp-2027-01-coffre-cle",
+      editionKey: "2027-01",
+      monthLabel: "Janvier 2027",
+      title: "Le Coffre et la Clé",
+      defaultImageKey: "janvier_coffre_cle",
+      inkColor: "navy",
+      activityType: "post_interaction",
+      activityId: "post-janvier-coffre",
+      activityLabel: "Le Coffre de Janvier 2027",
+      activityShortCode: "COFFREJANVIER",
+      unlockCondition: "Ouvrir le coffre final de Janvier 2027 au Bureau de Poste de Valbrume.",
+      accessTier: "resident",
+      archiveRewardId: "valbrume-janvier-rapport-1932",
+      publishDate: "2027-01-01",
+      createdAt: 1767225600000,
+      updatedAt: 1767225600000,
+    },
+    {
+      id: "stamp-2027-02-roue-moulin",
+      editionKey: "2027-02",
+      monthLabel: "Février 2027",
+      title: "La Roue du Moulin",
+      defaultImageKey: "fevrier_roue_moulin",
+      inkColor: "burgundy",
+      activityType: "post_interaction",
+      activityId: "post-valbrume-moulin-2027-02",
+      activityLabel: "Les plans disparus du moulin",
+      activityShortCode: "MOULIN2027",
+      unlockCondition:
+        "Transmettre et faire valider l’ensemble des réponses du rapport d’enquête du moulin.",
+      accessTier: "resident",
+      archiveRewardId: "valbrume-moulin-plans-2027-02",
+      publishDate: "2027-02-01",
+      createdAt: 1769904000000,
+      updatedAt: 1769904000000,
+    },
+  ];
+
+  function loadDeletedPassportStampIds(): Set<string> {
+    return new Set(
+      loadJsonArrayFile(SHARED_DELETED_PASSPORT_STAMPS_FILE)
+        .map((id: any) => String(id || "").trim())
+        .filter(Boolean)
+    );
+  }
+
+  function saveDeletedPassportStampIds(ids: Set<string>) {
+    saveJsonArrayFile(SHARED_DELETED_PASSPORT_STAMPS_FILE, Array.from(ids));
+  }
+
+  function loadPassportStampDefinitions(): any[] {
+    const deleted = loadDeletedPassportStampIds();
+    const saved = loadJsonArrayFile(SHARED_PASSPORT_STAMPS_FILE);
+    const byId = new Map<string, any>();
+
+    for (const def of DEFAULT_PASSPORT_STAMPS) {
+      if (!deleted.has(def.id)) {
+        byId.set(def.id, { ...def });
+      }
+    }
+    for (const item of saved) {
+      if (!item || !item.id || deleted.has(String(item.id))) continue;
+      const base = byId.get(item.id) || {};
+      byId.set(item.id, { ...base, ...item });
+    }
+
+    return Array.from(byId.values()).sort((a, b) =>
+      String(a.editionKey || "").localeCompare(String(b.editionKey || ""))
+    );
+  }
+
+  function savePassportStampDefinitions(defs: any[]) {
+    saveJsonArrayFile(SHARED_PASSPORT_STAMPS_FILE, defs);
+  }
+
+  function loadMemberPassportStamps(): any[] {
+    return loadJsonArrayFile(SHARED_MEMBER_STAMPS_FILE);
+  }
+
+  function saveMemberPassportStamps(records: any[]) {
+    saveJsonArrayFile(SHARED_MEMBER_STAMPS_FILE, records);
+  }
+
+  function canTierAccessStamp(
+    tier: { hasAccess: boolean; isAdmin: boolean; isResident: boolean; isVoyageur: boolean },
+    accessTier: string
+  ): boolean {
+    if (tier.isAdmin) return true;
+    if (!tier.hasAccess) return false;
+    if (accessTier === "resident") return tier.isResident;
+    if (accessTier === "voyageur") return tier.isVoyageur;
+    return true;
+  }
+
+  function grantPassportStampIfMissing(
+    userEmail: string,
+    stampId: string,
+    unlockedAt?: number,
+    source?: string
+  ) {
+    const cleanEmail = String(userEmail || "").trim().toLowerCase();
+    const cleanStampId = String(stampId || "").trim();
+    if (!cleanEmail || !cleanStampId) return null;
+
+    const defs = loadPassportStampDefinitions();
+    if (!defs.some((d) => d.id === cleanStampId)) return null;
+
+    const records = loadMemberPassportStamps();
+    const existing = records.find(
+      (r: any) =>
+        String(r?.userEmail || "").trim().toLowerCase() === cleanEmail &&
+        String(r?.stampId || "").trim() === cleanStampId
+    );
+    // Preserve first completion date permanently (never overwrite or duplicate)
+    if (existing) return existing;
+
+    const validTs =
+      typeof unlockedAt === "number" && Number.isFinite(unlockedAt) && unlockedAt > 0
+        ? unlockedAt
+        : Date.now();
+    const nextRecord = {
+      userEmail: cleanEmail,
+      stampId: cleanStampId,
+      unlockedAt: validTs,
+      source: source || "verified",
+    };
+    records.push(nextRecord);
+    saveMemberPassportStamps(records);
+    return nextRecord;
+  }
+
+  function doesLogVerifyPostInteraction(log: any, interaction: any): boolean {
+    if (!log || !interaction) return false;
+    if (interaction.interactionType === "municipal_report") {
+      return true;
+    }
+    if (interaction.interactionType === "vault_code") {
+      const expected = String(interaction.config?.secretCode || "").trim();
+      if (!expected) return true;
+      const entered = String(log.enteredCode || "").trim();
+      const caseSensitive = Boolean(interaction.config?.caseSensitive);
+      return caseSensitive
+        ? entered === expected
+        : entered.toLowerCase() === expected.toLowerCase();
+    }
+    if (interaction.interactionType === "envelope_reveal") {
+      if (interaction.config?.requireCodeForEnvelope) {
+        const expected = String(interaction.config?.secretCode || "").trim();
+        if (expected) {
+          const entered = String(log.enteredCode || "").trim();
+          return entered.toLowerCase() === expected.toLowerCase();
+        }
+      }
+      return true;
+    }
+    return true;
+  }
+
+  async function backfillPassportStampsForUser(userEmail: string, bearerToken?: string) {
+    const cleanEmail = String(userEmail || "").trim().toLowerCase();
+    if (!cleanEmail) return;
+
+    const defs = loadPassportStampDefinitions();
+    const interactions = loadSharedPostInteractions();
+    const localLogs = loadSharedPostLogs();
+    const fsLogs = await queryFirestoreEqualsServer(
+      "post_logs",
+      "visitorEmail",
+      cleanEmail,
+      bearerToken
+    );
+    const logs = [...localLogs, ...fsLogs];
+    const archiveRewards = loadSharedArchiveRewards();
+
+    for (const def of defs) {
+      const candidateTimestamps: number[] = [];
+      const resetCutoff = getResetCutoffTimestamp(cleanEmail, {
+        stampId: def.id,
+        rewardId: def.archiveRewardId,
+        interactionId: def.activityType === "post_interaction" ? def.activityId : undefined,
+      });
+
+      // 1. Authoritative archive rewards (e.g. verified Valbrume Moulin report)
+      if (def.archiveRewardId) {
+        for (const reward of archiveRewards) {
+          if (
+            String(reward?.userEmail || "").trim().toLowerCase() === cleanEmail &&
+            reward?.id === def.archiveRewardId
+          ) {
+            const ts = Number(reward?.awardedAt);
+            if (Number.isFinite(ts) && ts > 0 && ts > resetCutoff) {
+              candidateTimestamps.push(ts);
+            }
+          }
+        }
+      }
+
+      // 2. Historical verified post_logs (local + Firestore) for matching post_interaction
+      if (def.activityType === "post_interaction" && def.activityId) {
+        const interaction = interactions.find((i: any) => i.id === def.activityId);
+        if (interaction) {
+          for (const log of logs) {
+            if (log?.interactionId !== def.activityId) continue;
+            if (String(log?.visitorEmail || "").trim().toLowerCase() !== cleanEmail) continue;
+            if (!doesLogVerifyPostInteraction(log, interaction)) continue;
+            const ts = Number(log?.completedAt);
+            if (Number.isFinite(ts) && ts > 0 && ts > resetCutoff) {
+              candidateTimestamps.push(ts);
+            }
+          }
+        }
+      }
+
+      if (candidateTimestamps.length > 0) {
+        const earliestTs = Math.min(...candidateTimestamps);
+        grantPassportStampIfMissing(cleanEmail, def.id, earliestTs, "backfill");
+      }
+    }
+  }
+
+  function isSafeStampImageUrl(raw: any): boolean {
+    const val = String(raw || "").trim();
+    if (!val) return true;
+    if (val.startsWith("/")) return !val.startsWith("//");
+    if (/^https:\/\//i.test(val)) return true;
+    if (/^data:image\/(png|jpeg|jpg|webp);base64,/i.test(val)) return true;
+    return false;
+  }
+
+  function normalizeStampDefinitionInput(body: any, existing?: any) {
+    const idRaw = String(body?.id || existing?.id || "").trim();
+    const safeId = (idRaw || `stamp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`)
+      .replace(/[^a-zA-Z0-9_-]/g, "-")
+      .slice(0, 80);
+
+    const editionKey = String(body?.editionKey || existing?.editionKey || "").trim();
+    if (!/^\d{4}-\d{2}$/.test(editionKey)) {
+      throw new Error("Format de mois invalide (attendu : AAAA-MM, ex. 2027-03).");
+    }
+
+    const monthLabel = String(body?.monthLabel || existing?.monthLabel || "").trim().slice(0, 60);
+    const title = String(body?.title || existing?.title || "").trim().slice(0, 120);
+    if (!monthLabel || !title) {
+      throw new Error("Le mois/année et le nom du tampon sont obligatoires.");
+    }
+
+    const publishDate = String(body?.publishDate || existing?.publishDate || `${editionKey}-01`).trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(publishDate)) {
+      throw new Error("Date de publication invalide (attendu : AAAA-MM-JJ).");
+    }
+
+    const imageUrl = String(body?.imageUrl ?? existing?.imageUrl ?? "").trim();
+    if (imageUrl && !isSafeStampImageUrl(imageUrl)) {
+      throw new Error("Illustration invalide (URL HTTPS, chemin local ou image PNG/JPG/WEBP).");
+    }
+    if (imageUrl.length > 4 * 1024 * 1024) {
+      throw new Error("L’illustration est trop lourde (max 3 Mo).");
+    }
+
+    const allowedInk = new Set(["navy", "burgundy", "forest", "gold", "sepia"]);
+    const rawInk = String(body?.inkColor || existing?.inkColor || "navy").trim();
+    const inkColor = allowedInk.has(rawInk) ? rawInk : "navy";
+
+    const allowedActivity = new Set(["post_interaction", "game", "manual"]);
+    const rawActivity = String(body?.activityType || existing?.activityType || "post_interaction").trim();
+    const activityType = allowedActivity.has(rawActivity) ? rawActivity : "post_interaction";
+
+    const allowedTier = new Set(["all", "voyageur", "resident"]);
+    const rawTier = String(body?.accessTier || existing?.accessTier || "all").trim();
+    const accessTier = allowedTier.has(rawTier) ? rawTier : "all";
+
+    const activityId = String(body?.activityId ?? existing?.activityId ?? "").trim().slice(0, 120);
+    const activityLabel = String(body?.activityLabel ?? existing?.activityLabel ?? "").trim().slice(0, 140);
+    const activityShortCode = String(body?.activityShortCode ?? existing?.activityShortCode ?? "")
+      .trim()
+      .slice(0, 60);
+    const unlockCondition = String(body?.unlockCondition ?? existing?.unlockCondition ?? "")
+      .trim()
+      .slice(0, 320);
+
+    const allowedDefaultKeys = new Set(["janvier_coffre_cle", "fevrier_roue_moulin", ""]);
+    const rawDefaultKey = String(body?.defaultImageKey ?? existing?.defaultImageKey ?? "").trim();
+    const defaultImageKey = allowedDefaultKeys.has(rawDefaultKey) ? rawDefaultKey : "";
+
+    return {
+      ...(existing || {}),
+      id: safeId,
+      editionKey,
+      monthLabel,
+      title,
+      imageUrl: imageUrl || undefined,
+      defaultImageKey: imageUrl ? "" : defaultImageKey,
+      inkColor,
+      activityType,
+      activityId,
+      activityLabel: activityLabel || undefined,
+      activityShortCode: activityShortCode || undefined,
+      unlockCondition: unlockCondition || "Réussir l’activité associée.",
+      accessTier,
+      publishDate,
+      archiveRewardId: existing?.archiveRewardId || (String(body?.archiveRewardId || "").trim() || undefined),
+      createdAt: existing?.createdAt || Date.now(),
+      updatedAt: Date.now(),
+    };
+  }
+
+
+  function grantArchiveRewardIfMissing(
+    userEmail: string,
+    rewardId: string,
+    awardedAt?: number
+  ) {
+    const def = ARCHIVE_REWARD_CATALOG[rewardId];
+    const cleanEmail = String(userEmail || "").trim().toLowerCase();
+    if (!def || !cleanEmail) return null;
+
+    const list = loadSharedArchiveRewards();
+    const existing = list.find(
+      (r: any) =>
+        String(r?.userEmail || "").trim().toLowerCase() === cleanEmail &&
+        r?.id === rewardId
+    );
+    if (existing) return decorateArchiveReward(existing);
+
+    const record = {
+      id: def.id,
+      interactionId: def.interactionId,
+      userEmail: cleanEmail,
+      title: def.title,
+      editionLabel: def.editionLabel,
+      awardedAt: typeof awardedAt === "number" && awardedAt > 0 ? awardedAt : Date.now(),
+    };
+    list.unshift(record);
+    saveSharedArchiveRewards(list);
+    return decorateArchiveReward(record);
+  }
+
+  async function backfillArchiveRewardsFromLogs(userEmail: string, bearerToken?: string) {
+    const cleanEmail = String(userEmail || "").trim().toLowerCase();
+    if (!cleanEmail) return;
+    const localLogs = loadSharedPostLogs();
+    const fsLogs = bearerToken
+      ? await queryFirestoreEqualsServer("post_logs", "visitorEmail", cleanEmail, bearerToken)
+      : [];
+    const logs = [...localLogs, ...fsLogs];
+    const interactions = loadSharedPostInteractions();
+
+    for (const def of Object.values(ARCHIVE_REWARD_CATALOG)) {
+      const interaction = interactions.find((i: any) => i.id === def.interactionId);
+      const resetCutoff = getResetCutoffTimestamp(cleanEmail, {
+        rewardId: def.id,
+        interactionId: def.interactionId,
+      });
+      const matchingLogs = logs.filter((l: any) => {
+        if (l?.interactionId !== def.interactionId) return false;
+        if (String(l?.visitorEmail || "").trim().toLowerCase() !== cleanEmail) return false;
+        if (interaction && !doesLogVerifyPostInteraction(l, interaction)) return false;
+        const ts = Number(l?.completedAt) || 0;
+        return ts > resetCutoff;
+      });
+      if (matchingLogs.length > 0) {
+        const earliestTs = Math.min(
+          ...matchingLogs
+            .map((l: any) => Number(l?.completedAt) || Date.now())
+            .filter((n: number) => n > 0)
+        );
+        grantArchiveRewardIfMissing(cleanEmail, def.id, earliestTs);
+      }
+    }
+  }
+
+  function getEarnedArchiveRewardForUser(userEmail: string, rewardId: string) {
+    const cleanEmail = String(userEmail || "").trim().toLowerCase();
+    if (!cleanEmail) return null;
+    backfillArchiveRewardsFromLogs(cleanEmail);
+    const list = loadSharedArchiveRewards();
+    const found = list.find(
+      (r: any) =>
+        String(r?.userEmail || "").trim().toLowerCase() === cleanEmail &&
+        r?.id === rewardId
+    );
+    return found ? decorateArchiveReward(found) : null;
+  }
+
+  function resolveMunicipalValidatorKey(rawParam: string): string | null {
+    const rawId = decodeURIComponent(rawParam || "").trim();
+    const lowerId = rawId.toLowerCase();
+    if (MUNICIPAL_REPORT_VALIDATORS[rawId]) return rawId;
+    const direct = Object.keys(MUNICIPAL_REPORT_VALIDATORS).find(
+      (k) => k.toLowerCase() === lowerId
+    );
+    if (direct) return direct;
+    if (lowerId === "moulin2027") return "post-valbrume-moulin-2027-02";
+    return null;
+  }
+
+  app.get("/api/post-interactions", async (req, res) => {
+    try {
+      const authUser = await verifyFirebaseAuthRequest(req);
+      const isAdminCaller = Boolean(authUser?.isAdmin);
+      const interactions = loadSharedPostInteractions().map((item) => {
+        if (item?.interactionType === "municipal_report") {
+          const { expectedAnswers, answerKey, ...safeConfig } = (item.config || {}) as any;
+          if (isAdminCaller) {
+            return { ...item, config: safeConfig };
+          }
+          // Never expose completion letter or archive location before server-verified success
+          return {
+            ...item,
+            config: safeConfig,
+            resultPage: {
+              headline: "",
+              body: "",
+              stampTitle: item.resultPage?.stampTitle,
+              signatureName: item.resultPage?.signatureName,
+              signatureTitle: item.resultPage?.signatureTitle,
+              signatureImageUrl: item.resultPage?.signatureImageUrl,
+            },
+          };
+        }
+        return item;
+      });
       const deletedIds = loadDeletedPostIds();
       res.json({ success: true, interactions, deletedIds });
     } catch (err: any) {
       console.error("Error in GET /api/post-interactions:", err);
       res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // Server-side Resident access check + auto-restore already-completed mission & reward
+  app.get("/api/post-interactions/:id/report-access", async (req, res) => {
+    try {
+      const validatorKey = resolveMunicipalValidatorKey(req.params.id);
+      if (!validatorKey) {
+        return res.status(404).json({ success: false, error: "Rapport municipal introuvable." });
+      }
+      const authUser = await verifyFirebaseAuthRequest(req);
+      if (!authUser) {
+        return res.status(401).json({
+          success: false,
+          allowed: false,
+          reason: "unauthenticated",
+          error:
+            "Pour participer à cette enquête et conserver vos découvertes, vous devez être connecté à votre compte Résident.",
+        });
+      }
+      const bearerToken = extractBearerTokenFromReq(req);
+      if (!(await hasServerResidentAccessAsync(authUser.email, bearerToken, authUser.uid))) {
+        return res.status(403).json({
+          success: false,
+          allowed: false,
+          reason: "not_resident",
+          error: "Cette enquête est réservée aux membres Résidents du Club Sticky.",
+        });
+      }
+
+      const rewardId = getArchiveRewardIdForInteraction(validatorKey);
+      const earnedReward = rewardId
+        ? getEarnedArchiveRewardForUser(authUser.email, rewardId)
+        : null;
+
+      if (!earnedReward) {
+        return res.json({
+          success: true,
+          allowed: true,
+          alreadyCompleted: false,
+        });
+      }
+
+      const validator = MUNICIPAL_REPORT_VALIDATORS[validatorKey];
+      const savedList = loadSharedPostInteractions();
+      const savedItem = savedList.find((i) => i.id === validatorKey);
+      const mergedResultPage = {
+        ...validator.defaultResultPage,
+        ...(savedItem?.resultPage || {}),
+        headline: validator.defaultResultPage.headline,
+        subtitle: validator.defaultResultPage.subtitle,
+        body: validator.defaultResultPage.body,
+      };
+
+      return res.json({
+        success: true,
+        allowed: true,
+        alreadyCompleted: true,
+        reward: earnedReward,
+        resultPage: mergedResultPage,
+      });
+    } catch (err: any) {
+      console.error("Error in GET /api/post-interactions/:id/report-access:", err);
+      res.status(500).json({ success: false, error: "Erreur de vérification des droits d’accès." });
+    }
+  });
+
+  app.post("/api/post-interactions/:id/validate-report", async (req, res) => {
+    try {
+      const authUser = await verifyFirebaseAuthRequest(req);
+      if (!authUser) {
+        return res.status(401).json({
+          success: false,
+          reason: "unauthenticated",
+          error:
+            "Pour participer à cette enquête et conserver vos découvertes, vous devez être connecté à votre compte Résident.",
+        });
+      }
+      const bearerToken = extractBearerTokenFromReq(req);
+      if (!(await hasServerResidentAccessAsync(authUser.email, bearerToken, authUser.uid))) {
+        return res.status(403).json({
+          success: false,
+          reason: "not_resident",
+          error: "Cette enquête est réservée aux membres Résidents du Club Sticky.",
+        });
+      }
+
+      const rawId = decodeURIComponent(req.params.id || "").trim();
+      const lowerId = rawId.toLowerCase();
+      const answers = req.body?.answers;
+
+      if (!answers || typeof answers !== "object" || Array.isArray(answers)) {
+        return res.status(400).json({
+          success: false,
+          error: "Veuillez compléter le rapport avant transmission.",
+        });
+      }
+
+      const validatorKey = resolveMunicipalValidatorKey(req.params.id);
+      const validator = validatorKey ? MUNICIPAL_REPORT_VALIDATORS[validatorKey] : null;
+      if (!validator || !validatorKey) {
+        return res.status(404).json({
+          success: false,
+          error: "Rapport municipal introuvable.",
+        });
+      }
+
+      const questionResults = validator.validate(answers);
+      const resultEntries = Object.entries(questionResults);
+      const incorrectIds = resultEntries
+        .filter(([, ok]) => !ok)
+        .map(([qId]) => qId);
+      const passed = incorrectIds.length === 0;
+
+      if (!passed) {
+        return res.json({
+          success: true,
+          passed: false,
+          questionResults,
+          incorrectIds,
+          incorrectCount: incorrectIds.length,
+        });
+      }
+
+      // Award durable reward idempotently (no duplicates on re-validation!)
+      const rewardId = getArchiveRewardIdForInteraction(validatorKey);
+      const reward = rewardId
+        ? grantArchiveRewardIfMissing(authUser.email, rewardId)
+        : null;
+
+      // Also unlock any associated passport stamp permanently (first date preserved)
+      const matchingStamps = loadPassportStampDefinitions().filter(
+        (d: any) =>
+          (d.activityType === "post_interaction" && d.activityId === validatorKey) ||
+          (rewardId && d.archiveRewardId === rewardId)
+      );
+      for (const stamp of matchingStamps) {
+        grantPassportStampIfMissing(authUser.email, stamp.id, Date.now(), "municipal_report");
+      }
+
+      // Merge admin-customized signature (image/name/title) while keeping the official Mairie letter
+      const savedList = loadSharedPostInteractions();
+      const savedItem = savedList.find(
+        (i) =>
+          i.id === validatorKey ||
+          String(i.shortCode || "").toLowerCase() === lowerId
+      );
+      const mergedResultPage = {
+        ...validator.defaultResultPage,
+        ...(savedItem?.resultPage || {}),
+        headline: validator.defaultResultPage.headline,
+        subtitle: validator.defaultResultPage.subtitle,
+        body: validator.defaultResultPage.body,
+      };
+
+      return res.json({
+        success: true,
+        passed: true,
+        questionResults,
+        incorrectIds: [],
+        incorrectCount: 0,
+        resultPage: mergedResultPage,
+        reward,
+      });
+    } catch (err: any) {
+      console.error("Error in POST /api/post-interactions/:id/validate-report:", err);
+      res.status(500).json({
+        success: false,
+        error: "Erreur lors de la vérification du rapport municipal.",
+      });
+    }
+  });
+
+  // Member personal archive collection ("Les archives retrouvées de Valbrume")
+  app.get("/api/archives/my-collection", async (req, res) => {
+    try {
+      const authUser = await verifyFirebaseAuthRequest(req);
+      if (!authUser) {
+        return res.status(401).json({
+          success: false,
+          error: "Connexion requise pour consulter ta collection.",
+        });
+      }
+
+      const bearerToken = extractBearerTokenFromReq(req);
+      const realTier = await getServerMailClubTierAsync(authUser.email, bearerToken, authUser.uid);
+      const rawPreview = String(req.query?.previewAs || "").trim().toLowerCase();
+      const previewAs =
+        realTier.isAdmin &&
+        (rawPreview === "non_subscriber" || rawPreview === "voyageur" || rawPreview === "resident")
+          ? rawPreview
+          : "actual";
+
+      if (
+        previewAs === "non_subscriber" ||
+        previewAs === "voyageur" ||
+        previewAs === "resident"
+      ) {
+        return res.json({ success: true, rewards: [] });
+      }
+
+      await backfillArchiveRewardsFromLogs(authUser.email, bearerToken);
+      const cleanEmail = authUser.email.toLowerCase();
+      const interactions = loadSharedPostInteractions();
+
+      const list = loadSharedArchiveRewards()
+        .filter((r: any) => {
+          if (String(r?.userEmail || "").trim().toLowerCase() !== cleanEmail) return false;
+          const def = ARCHIVE_REWARD_CATALOG[r?.id];
+          if (!def) return false;
+          const linked = interactions.find((i: any) => i.id === def.interactionId);
+          // If the linked activity is in draft, hide its archive card completely
+          if (linked && Boolean(linked.isDraft)) return false;
+          return true;
+        })
+        .map(decorateArchiveReward)
+        .sort((a, b) => (b.awardedAt || 0) - (a.awardedAt || 0));
+
+      return res.json({ success: true, rewards: list });
+    } catch (err: any) {
+      console.error("Error in GET /api/archives/my-collection:", err);
+      res.status(500).json({ success: false, error: "Erreur chargement collection." });
+    }
+  });
+
+  // Protected archive file delivery (verifies auth + earned reward OR admin)
+  app.get("/api/archives/:rewardId/file/:format", async (req, res) => {
+    try {
+      const authUser = await verifyFirebaseAuthRequest(req);
+      if (!authUser) {
+        return res.status(401).json({
+          success: false,
+          error: "Connexion requise pour accéder à ce document.",
+        });
+      }
+
+      const rewardId = String(req.params.rewardId || "").trim();
+      const format = String(req.params.format || "").trim().toLowerCase();
+      const def = ARCHIVE_REWARD_CATALOG[rewardId];
+      if (!def || (format !== "png" && format !== "pdf")) {
+        return res.status(404).json({ success: false, error: "Document introuvable." });
+      }
+
+      const earned = getEarnedArchiveRewardForUser(authUser.email, rewardId);
+      if (!earned && !authUser.isAdmin) {
+        return res.status(403).json({
+          success: false,
+          error: "Tu n’as pas encore obtenu ce document d’archive.",
+        });
+      }
+
+      const fileInfo = def.files[format];
+      const filePath = path.resolve(PRIVATE_ARCHIVES_DIR, fileInfo.fileName);
+      if (!filePath.startsWith(path.resolve(PRIVATE_ARCHIVES_DIR) + path.sep)) {
+        return res.status(403).json({ success: false, error: "Accès refusé." });
+      }
+      if (!fs.existsSync(filePath) && format === "pdf") {
+        // Fallback: restore PDF from Firestore post_reward_files if attached to the linked mission
+        const linked = loadSharedPostInteractions().find((i: any) => i.id === def.interactionId);
+        const fsFileId = String(linked?.resultPage?.rewardFileId || "").trim();
+        if (fsFileId && /^[a-zA-Z0-9_-]+$/.test(fsFileId)) {
+          const bearerToken = extractBearerTokenFromReq(req);
+          const metaDoc = await fetchFirestoreDocServer("post_reward_files", fsFileId, bearerToken, 60_000);
+          let b64 = String(metaDoc?.inlineBase64 || "");
+          const chunkCount = Number(metaDoc?.chunkCount || 0);
+          if (!b64 && chunkCount > 0 && chunkCount <= 25) {
+            const parts: string[] = [];
+            for (let i = 0; i < chunkCount; i++) {
+              const cDoc = await fetchFirestoreDocServer("post_reward_files", `${fsFileId}__c${i}`, bearerToken, 60_000);
+              parts.push(String(cDoc?.data || ""));
+            }
+            b64 = parts.join("");
+          }
+          if (b64) {
+            const buf = Buffer.from(b64, "base64");
+            if (buf.length >= 8 && buf.subarray(0, 5).toString("ascii") === "%PDF-") {
+              if (!fs.existsSync(PRIVATE_ARCHIVES_DIR)) {
+                fs.mkdirSync(PRIVATE_ARCHIVES_DIR, { recursive: true });
+              }
+              fs.writeFileSync(filePath, buf);
+            }
+          }
+        }
+      }
+      if (!fs.existsSync(filePath)) {
+        return res.status(404).json({
+          success: false,
+          error: "Ce fichier d’archive n’a pas encore été déposé par la mairie.",
+        });
+      }
+
+      res.setHeader("Content-Type", fileInfo.mimeType);
+      res.setHeader("Cache-Control", "private, no-store, max-age=0");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader(
+        "Content-Disposition",
+        format === "pdf"
+          ? `attachment; filename="${fileInfo.fileName}"`
+          : `inline; filename="${fileInfo.fileName}"`
+      );
+      return fs.createReadStream(filePath).pipe(res);
+    } catch (err: any) {
+      console.error("Error in GET /api/archives/:rewardId/file/:format:", err);
+      res.status(500).json({ success: false, error: "Erreur lecture du document." });
+    }
+  });
+
+  // Admin-only upload into private_archives/ (validates PNG/PDF magic bytes)
+  app.post("/api/archives/:rewardId/upload/:format", async (req, res) => {
+    try {
+      const authUser = await verifyFirebaseAuthRequest(req);
+      if (!authUser || !authUser.isAdmin) {
+        return res.status(403).json({
+          success: false,
+          error: "Action réservée à l’administrateur.",
+        });
+      }
+
+      const rewardId = String(req.params.rewardId || "").trim();
+      const format = String(req.params.format || "").trim().toLowerCase();
+      const def = ARCHIVE_REWARD_CATALOG[rewardId];
+      if (!def || (format !== "png" && format !== "pdf")) {
+        return res.status(404).json({ success: false, error: "Cible d’archive invalide." });
+      }
+
+      const dataUrl = String(req.body?.dataUrl || "");
+      const match = /^data:[^;]+;base64,(.+)$/.exec(dataUrl);
+      if (!match) {
+        return res.status(400).json({ success: false, error: "Format de fichier invalide." });
+      }
+
+      const buffer = Buffer.from(match[1], "base64");
+      if (buffer.length < 8 || buffer.length > 25 * 1024 * 1024) {
+        return res.status(400).json({
+          success: false,
+          error: "Taille de fichier invalide (max 25 Mo).",
+        });
+      }
+
+      if (format === "png") {
+        const isPng =
+          buffer[0] === 0x89 &&
+          buffer[1] === 0x50 &&
+          buffer[2] === 0x4e &&
+          buffer[3] === 0x47;
+        if (!isPng) {
+          return res.status(400).json({
+            success: false,
+            error: "Le fichier déposé n’est pas un PNG valide.",
+          });
+        }
+      } else {
+        const isPdf = buffer.subarray(0, 5).toString("ascii") === "%PDF-";
+        if (!isPdf) {
+          return res.status(400).json({
+            success: false,
+            error: "Le fichier déposé n’est pas un PDF valide.",
+          });
+        }
+      }
+
+      if (!fs.existsSync(PRIVATE_ARCHIVES_DIR)) {
+        fs.mkdirSync(PRIVATE_ARCHIVES_DIR, { recursive: true });
+      }
+      const fileInfo = def.files[format];
+      const filePath = path.resolve(PRIVATE_ARCHIVES_DIR, fileInfo.fileName);
+      fs.writeFileSync(filePath, buffer);
+
+      const presence = getArchiveFilePresence(rewardId);
+      return res.json({
+        success: true,
+        fileName: fileInfo.fileName,
+        hasPng: presence.hasPng,
+        hasPdf: presence.hasPdf,
+      });
+    } catch (err: any) {
+      console.error("Error in POST /api/archives/:rewardId/upload/:format:", err);
+      res.status(500).json({ success: false, error: "Erreur lors du dépôt du fichier." });
+    }
+  });
+
+  // ======================================================
+  // PASSPORT STAMPS API ROUTES ("MON CARNET DE TAMPONS")
+  // ======================================================
+  app.get("/api/passport-stamps/my-booklet", async (req, res) => {
+    try {
+      const authUser = await verifyFirebaseAuthRequest(req);
+      if (!authUser) {
+        return res.status(401).json({
+          success: false,
+          hasAccess: false,
+          reason: "unauthenticated",
+          error: "Connexion requise pour consulter ton carnet de tampons.",
+        });
+      }
+
+      const bearerToken = extractBearerTokenFromReq(req);
+      const realTier = await getServerMailClubTierAsync(authUser.email, bearerToken, authUser.uid);
+
+      // Admin-only profile preview (strictly ignored for non-admins!)
+      const rawPreview = String(req.query?.previewAs || "").trim().toLowerCase();
+      const previewAs =
+        realTier.isAdmin &&
+        (rawPreview === "non_subscriber" || rawPreview === "voyageur" || rawPreview === "resident")
+          ? rawPreview
+          : "actual";
+
+      const effectiveTier =
+        previewAs === "non_subscriber"
+          ? { hasAccess: false, isAdmin: false, isResident: false, isVoyageur: false }
+          : previewAs === "voyageur"
+            ? { hasAccess: true, isAdmin: false, isResident: false, isVoyageur: true }
+            : previewAs === "resident"
+              ? { hasAccess: true, isAdmin: false, isResident: true, isVoyageur: true }
+              : realTier;
+
+      // Hide completely from regular shop customers & cancelled subscribers (without deleting history!)
+      if (!effectiveTier.hasAccess) {
+        return res.status(403).json({
+          success: false,
+          hasAccess: false,
+          isAdmin: realTier.isAdmin,
+          reason:
+            previewAs === "non_subscriber"
+              ? "preview_non_subscriber"
+              : "not_mail_club_subscriber",
+          error: "Ce carnet est réservé aux membres actifs du Mail Club.",
+        });
+      }
+
+      const cleanEmail = authUser.email.toLowerCase();
+      const isFreshPreviewProfile = previewAs === "voyageur" || previewAs === "resident";
+
+      if (!isFreshPreviewProfile) {
+        await backfillArchiveRewardsFromLogs(cleanEmail, bearerToken);
+        await backfillPassportStampsForUser(cleanEmail, bearerToken);
+      }
+
+      const defs = loadPassportStampDefinitions();
+      const unlockedMap = new Map<string, any>();
+      if (!isFreshPreviewProfile) {
+        const memberRecords = loadMemberPassportStamps().filter(
+          (r: any) => String(r?.userEmail || "").trim().toLowerCase() === cleanEmail
+        );
+        for (const rec of memberRecords) {
+          const prev = unlockedMap.get(rec.stampId);
+          if (!prev || Number(rec.unlockedAt) < Number(prev.unlockedAt)) {
+            unlockedMap.set(rec.stampId, rec);
+          }
+        }
+      }
+
+      const interactions = loadSharedPostInteractions();
+      const todayISO = new Date().toISOString().slice(0, 10);
+
+      const stamps = defs
+        .map((def) => {
+          const linkedInteraction =
+            def.activityType === "post_interaction" && def.activityId
+              ? interactions.find((i: any) => i.id === def.activityId)
+              : null;
+
+          // If the linked activity is in draft, the stamp MUST NOT appear in the booklet
+          if (linkedInteraction && Boolean(linkedInteraction.isDraft)) {
+            return null;
+          }
+
+          const earned = unlockedMap.get(def.id);
+          const unlocked = Boolean(earned);
+          const isPublished = !def.publishDate || def.publishDate <= todayISO;
+
+          // Never show future unpublished editions to non-admins unless already earned
+          if (!isPublished && !unlocked && !effectiveTier.isAdmin) {
+            return null;
+          }
+
+          const canAccessActivity = canTierAccessStamp(effectiveTier, def.accessTier);
+
+          let completionLetter: any = undefined;
+          let reward: any = null;
+
+          if (unlocked && def.archiveRewardId) {
+            reward = getEarnedArchiveRewardForUser(cleanEmail, def.archiveRewardId);
+          } else if (effectiveTier.isAdmin && def.archiveRewardId) {
+            const archiveDef = ARCHIVE_REWARD_CATALOG[def.archiveRewardId];
+            if (archiveDef) {
+              const presence = getArchiveFilePresence(archiveDef.id);
+              reward = {
+                id: archiveDef.id,
+                interactionId: archiveDef.interactionId,
+                userEmail: cleanEmail,
+                title: archiveDef.title,
+                editionLabel: archiveDef.editionLabel,
+                awardedAt: earned?.unlockedAt || Date.now(),
+                hasPng: presence.hasPng,
+                hasPdf: presence.hasPdf,
+              };
+            }
+          }
+
+          if (
+            (unlocked || false) &&
+            linkedInteraction?.interactionType === "municipal_report"
+          ) {
+            const validator = MUNICIPAL_REPORT_VALIDATORS[linkedInteraction.id];
+            if (validator) {
+              completionLetter = {
+                ...validator.defaultResultPage,
+                ...(linkedInteraction.resultPage || {}),
+                headline: validator.defaultResultPage.headline,
+                subtitle: validator.defaultResultPage.subtitle,
+                body: validator.defaultResultPage.body,
+              };
+            }
+          }
+
+          return {
+            ...def,
+            activityLabel: def.activityLabel || linkedInteraction?.title || "",
+            activityShortCode: def.activityShortCode || linkedInteraction?.shortCode || "",
+            unlocked,
+            unlockedAt: earned ? Number(earned.unlockedAt) : undefined,
+            canAccessActivity,
+            isPublished,
+            completionLetter,
+            reward,
+          };
+        })
+        .filter(Boolean)
+        .sort((a: any, b: any) =>
+          String(a.editionKey || "").localeCompare(String(b.editionKey || ""))
+        );
+
+      return res.json({
+        success: true,
+        hasAccess: true,
+        isAdmin: realTier.isAdmin,
+        isResident: effectiveTier.isResident,
+        isVoyageur: effectiveTier.isVoyageur,
+        previewAs,
+        stamps,
+      });
+    } catch (err: any) {
+      console.error("Error in GET /api/passport-stamps/my-booklet:", err);
+      res.status(500).json({ success: false, error: "Erreur chargement du carnet de tampons." });
+    }
+  });
+
+  app.get("/api/passport-stamps/admin", async (req, res) => {
+    try {
+      const authUser = await verifyFirebaseAuthRequest(req);
+      if (!authUser || !authUser.isAdmin) {
+        return res.status(403).json({
+          success: false,
+          error: "Accès réservé à l’administrateur.",
+        });
+      }
+      const rawInteractions = loadSharedPostInteractions();
+      const defs = loadPassportStampDefinitions().map((d: any) => {
+        const linked =
+          d.activityType === "post_interaction" && d.activityId
+            ? rawInteractions.find((i: any) => i.id === d.activityId)
+            : null;
+        return {
+          ...d,
+          activityIsDraft: Boolean(linked?.isDraft),
+        };
+      });
+      const interactions = rawInteractions.map((i: any) => ({
+        id: i.id,
+        title: i.title,
+        monthLabel: i.monthLabel,
+        shortCode: i.shortCode,
+        interactionType: i.interactionType,
+        accessType: i.accessType,
+        accessTier: i.accessTier,
+        isDraft: Boolean(i.isDraft),
+      }));
+      return res.json({ success: true, stamps: defs, activities: interactions });
+    } catch (err: any) {
+      console.error("Error in GET /api/passport-stamps/admin:", err);
+      res.status(500).json({ success: false, error: "Erreur lecture des tampons." });
+    }
+  });
+
+  app.post("/api/passport-stamps/admin", async (req, res) => {
+    try {
+      const authUser = await verifyFirebaseAuthRequest(req);
+      if (!authUser || !authUser.isAdmin) {
+        return res.status(403).json({
+          success: false,
+          error: "Accès réservé à l’administrateur.",
+        });
+      }
+      const incoming = req.body?.stamp || req.body;
+      if (!incoming || typeof incoming !== "object") {
+        return res.status(400).json({ success: false, error: "Données du tampon invalides." });
+      }
+
+      const defs = loadPassportStampDefinitions();
+      const existing = incoming.id ? defs.find((d) => d.id === incoming.id) : undefined;
+      const normalized = normalizeStampDefinitionInput(incoming, existing);
+
+      // Remove from deleted list if recreating with same id
+      const deleted = loadDeletedPassportStampIds();
+      if (deleted.has(normalized.id)) {
+        deleted.delete(normalized.id);
+        saveDeletedPassportStampIds(deleted);
+      }
+
+      const nextDefs = defs.filter((d) => d.id !== normalized.id);
+      nextDefs.push(normalized);
+      nextDefs.sort((a, b) =>
+        String(a.editionKey || "").localeCompare(String(b.editionKey || ""))
+      );
+      savePassportStampDefinitions(nextDefs);
+
+      return res.json({ success: true, stamp: normalized, stamps: nextDefs });
+    } catch (err: any) {
+      console.error("Error in POST /api/passport-stamps/admin:", err);
+      res.status(400).json({
+        success: false,
+        error: err?.message || "Impossible d’enregistrer ce tampon.",
+      });
+    }
+  });
+
+  app.delete("/api/passport-stamps/admin/:id", async (req, res) => {
+    try {
+      const authUser = await verifyFirebaseAuthRequest(req);
+      if (!authUser || !authUser.isAdmin) {
+        return res.status(403).json({
+          success: false,
+          error: "Accès réservé à l’administrateur.",
+        });
+      }
+      const stampId = decodeURIComponent(req.params.id || "").trim();
+      if (!stampId) {
+        return res.status(400).json({ success: false, error: "Identifiant de tampon manquant." });
+      }
+      const deleted = loadDeletedPassportStampIds();
+      deleted.add(stampId);
+      saveDeletedPassportStampIds(deleted);
+
+      const nextDefs = loadPassportStampDefinitions().filter((d) => d.id !== stampId);
+      savePassportStampDefinitions(nextDefs);
+      return res.json({ success: true, stamps: nextDefs });
+    } catch (err: any) {
+      console.error("Error in DELETE /api/passport-stamps/admin/:id:", err);
+      res.status(500).json({ success: false, error: "Impossible de supprimer ce tampon." });
     }
   });
 
@@ -1225,6 +2792,53 @@ async function startServer() {
         updatedAt: incoming.updatedAt || Date.now(),
         createdAt: incoming.createdAt || Date.now(),
       };
+
+      // Automatically secure uploaded PDF rewards for protected municipal archive missions
+      const archiveRewardId = getArchiveRewardIdForInteraction(savedItem.id);
+      const rawRewardUrl = String(savedItem?.resultPage?.rewardFileUrl || "").trim();
+      if (archiveRewardId && rawRewardUrl.startsWith("/api/reward-files/")) {
+        const archiveDef = ARCHIVE_REWARD_CATALOG[archiveRewardId];
+        const pathPart = rawRewardUrl.split("?")[0];
+        const baseName = path.basename(decodeURIComponent(pathPart));
+        const srcPath = path.resolve(REWARD_FILES_DIR, baseName);
+        if (
+          archiveDef &&
+          srcPath.startsWith(path.resolve(REWARD_FILES_DIR) + path.sep) &&
+          fs.existsSync(srcPath)
+        ) {
+          const buf = fs.readFileSync(srcPath);
+          const isPdf = buf.length >= 8 && buf.subarray(0, 5).toString("ascii") === "%PDF-";
+          const isPng =
+            buf.length >= 8 &&
+            buf[0] === 0x89 &&
+            buf[1] === 0x50 &&
+            buf[2] === 0x4e &&
+            buf[3] === 0x47;
+          if (isPdf || isPng) {
+            if (!fs.existsSync(PRIVATE_ARCHIVES_DIR)) {
+              fs.mkdirSync(PRIVATE_ARCHIVES_DIR, { recursive: true });
+            }
+            const targetName = isPdf
+              ? archiveDef.files.pdf.fileName
+              : archiveDef.files.png.fileName;
+            const destPath = path.resolve(PRIVATE_ARCHIVES_DIR, targetName);
+            if (destPath.startsWith(path.resolve(PRIVATE_ARCHIVES_DIR) + path.sep)) {
+              fs.writeFileSync(destPath, buf);
+              try {
+                fs.unlinkSync(srcPath);
+              } catch {}
+            }
+            // Strip public URL so the archive file is strictly served via /api/archives/:id/file/:format
+            const nextResultPage = { ...(savedItem.resultPage || {}) };
+            delete nextResultPage.rewardFileUrl;
+            delete nextResultPage.rewardFileId;
+            delete nextResultPage.rewardFileName;
+            delete nextResultPage.rewardFileLabel;
+            delete nextResultPage.rewardFileMimeType;
+            savedItem.resultPage = nextResultPage;
+          }
+        }
+      }
 
       if (idx >= 0) {
         list[idx] = { ...list[idx], ...savedItem };
@@ -1272,18 +2886,30 @@ async function startServer() {
     }
   });
 
-  app.post("/api/post-logs", (req, res) => {
+  app.post("/api/post-logs", async (req, res) => {
     try {
       const incoming = req.body?.log || req.body;
       if (!incoming || !incoming.interactionId) {
         return res.status(400).json({ success: false, error: "Log postal invalide." });
       }
 
+      const authUser = await verifyFirebaseAuthRequest(req);
+      const list = loadSharedPostInteractions();
+      const targetInteraction = list.find((i) => i.id === incoming.interactionId);
+
+      // For municipal_report, logs & stamps are ONLY written by server-side validate-report
+      if (targetInteraction?.interactionType === "municipal_report") {
+        return res.status(403).json({
+          success: false,
+          error: "La validation de ce rapport doit passer par le serveur municipal.",
+        });
+      }
+
       const logRecord = {
         id: incoming.id || `plog-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
         interactionId: incoming.interactionId,
-        interactionTitle: incoming.interactionTitle || "Interaction Mail Club",
-        visitorEmail: incoming.visitorEmail || incoming.playerEmail || "Visiteur anonyme",
+        interactionTitle: incoming.interactionTitle || targetInteraction?.title || "Interaction Mail Club",
+        visitorEmail: authUser?.email || incoming.visitorEmail || incoming.playerEmail || "Visiteur anonyme",
         enteredCode: incoming.enteredCode || "",
         completedAt: incoming.completedAt || incoming.unlockedAt || Date.now(),
       };
@@ -1293,7 +2919,6 @@ async function startServer() {
       saveSharedPostLogs(logs);
 
       // Increment unlocksCount on the matching interaction
-      const list = loadSharedPostInteractions();
       const idx = list.findIndex((i) => i.id === incoming.interactionId);
       if (idx >= 0) {
         const currentStats = list[idx].stats || { visitsCount: 0, unlocksCount: 0 };
@@ -1307,7 +2932,29 @@ async function startServer() {
         saveSharedPostInteractions(list);
       }
 
-      res.json({ success: true, log: logRecord });
+      // Server-verified automatic stamp unlocking (NEVER trusts unauthenticated caller or spoofed email!)
+      const unlockedStamps: string[] = [];
+      if (authUser && targetInteraction && doesLogVerifyPostInteraction(logRecord, targetInteraction)) {
+        const bearerToken = extractBearerTokenFromReq(req);
+        const tier = await getServerMailClubTierAsync(authUser.email, bearerToken, authUser.uid);
+        const matchingStamps = loadPassportStampDefinitions().filter(
+          (d: any) =>
+            d.activityType === "post_interaction" && d.activityId === targetInteraction.id
+        );
+        for (const stamp of matchingStamps) {
+          if (canTierAccessStamp(tier, stamp.accessTier)) {
+            const granted = grantPassportStampIfMissing(
+              authUser.email,
+              stamp.id,
+              Number(logRecord.completedAt) || Date.now(),
+              "verified_post_log"
+            );
+            if (granted) unlockedStamps.push(stamp.id);
+          }
+        }
+      }
+
+      res.json({ success: true, log: logRecord, unlockedStamps });
     } catch (err: any) {
       console.error("Error in POST /api/post-logs:", err);
       res.status(500).json({ success: false, error: err.message });

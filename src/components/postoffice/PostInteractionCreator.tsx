@@ -15,6 +15,7 @@ import {
   FileDown,
   Upload,
   Feather,
+  FileText,
 } from 'lucide-react';
 import {
   PostInteraction,
@@ -63,6 +64,12 @@ const INTERACTION_TYPE_OPTIONS: {
     subtitle: 'Tampon postal du mois révélant une carte souvenir',
     icon: <Stamp className="w-5 h-5" />,
   },
+  {
+    id: 'municipal_report',
+    label: 'Rapport municipal',
+    subtitle: 'Rapport d’enquête officiel de Valbrume (validé côté serveur)',
+    icon: <FileText className="w-5 h-5" />,
+  },
 ];
 
 const MONTHS_SUGGESTIONS = [
@@ -99,6 +106,9 @@ export const PostInteractionCreator: React.FC<PostInteractionCreatorProps> = ({
   const [description, setDescription] = useState(initialInteraction?.description || '');
   const [accessType, setAccessType] = useState<'public' | 'subscribers'>(
     initialInteraction?.accessType || 'public'
+  );
+  const [accessTier, setAccessTier] = useState<'all' | 'voyageur' | 'resident'>(
+    initialInteraction?.accessTier || 'all'
   );
   const [isDraft, setIsDraft] = useState<boolean>(initialInteraction?.isDraft ?? false);
   const [openButtonLabel, setOpenButtonLabel] = useState<string>(
@@ -165,6 +175,7 @@ export const PostInteractionCreator: React.FC<PostInteractionCreatorProps> = ({
       stampTitle: 'Bureau de Poste · Mail Club',
       signatureName: '',
       signatureTitle: '',
+      signatureImageUrl: '',
     }
   );
 
@@ -282,6 +293,18 @@ export const PostInteractionCreator: React.FC<PostInteractionCreatorProps> = ({
     }
   };
 
+  const handleSignatureImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setFormError(null);
+    try {
+      const dataUrl = await compressImageFileToDataUrl(file, 900, 0.9);
+      setResultPage((prev) => ({ ...prev, signatureImageUrl: dataUrl }));
+    } catch (err: any) {
+      setFormError(err.message || 'Impossible de charger l’image de la signature.');
+    }
+  };
+
   const buildDraftObject = (): PostInteraction => {
     const cleanShortCode = (shortCode || 'POST01')
       .trim()
@@ -303,13 +326,15 @@ export const PostInteractionCreator: React.FC<PostInteractionCreatorProps> = ({
       description: description.trim(),
       interactionType,
       accessType,
+      accessTier: accessType === 'subscribers' ? accessTier : 'all',
       isDraft,
       openButtonLabel: openButtonLabel.trim() || undefined,
       createdAt: initialInteraction?.createdAt || Date.now(),
       updatedAt: Date.now(),
       config: {
+        ...(initialInteraction?.config || {}),
         codeLength: interactionType === 'vault_code' ? codeLength : undefined,
-        secretCode: finalSecretCode,
+        secretCode: interactionType === 'municipal_report' ? undefined : finalSecretCode,
         caseSensitive,
         maxAttempts: Number(maxAttempts) || 0,
         wrongCodeMessage: wrongCodeMessage.trim() || undefined,
@@ -341,6 +366,7 @@ export const PostInteractionCreator: React.FC<PostInteractionCreatorProps> = ({
         bodyFontStyle: resultPage.bodyFontStyle || undefined,
         signatureName: resultPage.signatureName?.trim() || undefined,
         signatureTitle: resultPage.signatureTitle?.trim() || undefined,
+        signatureImageUrl: resultPage.signatureImageUrl?.trim() || undefined,
       },
       alternateResults: alternateResults
         .filter((a) => a.code.trim() !== '')
@@ -350,6 +376,7 @@ export const PostInteractionCreator: React.FC<PostInteractionCreatorProps> = ({
             ...a.resultPage,
             signatureName: a.resultPage.signatureName?.trim() || undefined,
             signatureTitle: a.resultPage.signatureTitle?.trim() || undefined,
+            signatureImageUrl: a.resultPage.signatureImageUrl?.trim() || undefined,
           },
         })),
       stats: initialInteraction?.stats || { visitsCount: 0, unlocksCount: 0 },
@@ -620,6 +647,16 @@ export const PostInteractionCreator: React.FC<PostInteractionCreatorProps> = ({
                   Abonnés Club
                 </button>
               </div>
+              {accessType === 'subscribers' && (
+                <select
+                  value={accessTier}
+                  onChange={(e) => setAccessTier(e.target.value as 'all' | 'voyageur' | 'resident')}
+                  className="w-full mt-1.5 px-3 py-1.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-lg text-xs font-semibold text-[#1E1B18]"
+                >
+                  <option value="all">Tous les abonnés Mail Club</option>
+                  <option value="resident">Membres Résidents uniquement</option>
+                </select>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -885,6 +922,18 @@ export const PostInteractionCreator: React.FC<PostInteractionCreatorProps> = ({
             </div>
           )}
 
+          {interactionType === 'municipal_report' && (
+            <div className="p-4 rounded-xl bg-[#FAF6EE] border border-[#DFD2BA] space-y-1.5 text-xs text-[#37322D]">
+              <p className="font-semibold text-[#21463A] flex items-center gap-1.5">
+                <FileText className="w-4 h-4 text-[#B82E3D]" />
+                <span>Rapport d’enquête municipal sécurisé côté serveur</span>
+              </p>
+              <p className="text-[#5C534A] leading-relaxed">
+                Les {initialInteraction?.config?.reportQuestions?.length || 9} points et leurs réponses attendues sont conservés sur le serveur (jamais exposés avant validation). Tu peux personnaliser le message de réussite et ajouter la signature du maire (texte calligraphié ou image) juste ci-dessous.
+              </p>
+            </div>
+          )}
+
           <div className="pt-2 border-t border-[#EFEAE1] space-y-4">
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-[#37322D]">
@@ -1025,17 +1074,17 @@ export const PostInteractionCreator: React.FC<PostInteractionCreatorProps> = ({
             />
           </div>
 
-          {/* SIGNATURE MANUSCRITE SANS IMAGE */}
+          {/* SIGNATURE DU MAIRE / SIGNATURE EN BAS DU TEXTE */}
           <div className="p-4 bg-[#FAF7F2] border border-[#E5DDD0] rounded-xl space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Feather className="w-4 h-4 text-[#1A2B4C]" />
                 <div>
                   <h4 className="text-xs font-bold text-[#1E1B18]">
-                    Signature en bas du texte (optionnel, sans image)
+                    Signature en bas du texte (manuscrite ou image)
                   </h4>
                   <p className="text-[11px] text-[#6E655B]">
-                    Ajoute une vraie signature calligraphiée et sa fonction directement sous ton texte.
+                    Utilise une signature calligraphiée ou importe l’image de la signature du maire.
                   </p>
                 </div>
               </div>
@@ -1053,7 +1102,9 @@ export const PostInteractionCreator: React.FC<PostInteractionCreatorProps> = ({
                 >
                   Henri Delcourt
                 </button>
-                {(resultPage.signatureName || resultPage.signatureTitle) && (
+                {(resultPage.signatureName ||
+                  resultPage.signatureTitle ||
+                  resultPage.signatureImageUrl) && (
                   <button
                     type="button"
                     onClick={() =>
@@ -1061,6 +1112,7 @@ export const PostInteractionCreator: React.FC<PostInteractionCreatorProps> = ({
                         ...prev,
                         signatureName: '',
                         signatureTitle: '',
+                        signatureImageUrl: '',
                       }))
                     }
                     className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#FEF2F2] border border-[#E5DDD0] text-[11px] font-semibold text-[#C83E4D] cursor-pointer"
@@ -1103,11 +1155,50 @@ export const PostInteractionCreator: React.FC<PostInteractionCreatorProps> = ({
               </div>
             </div>
 
-            {resultPage.signatureName?.trim() && (
-              <div className="pt-2 border-t border-[#E5DDD0]/80 bg-white/80 rounded-lg px-4 py-2">
+            <div className="space-y-1.5 pt-1">
+              <label className="block text-[11px] font-semibold text-[#5C534A]">
+                Image de la signature (optionnel — PNG transparent recommandé)
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  type="text"
+                  value={resultPage.signatureImageUrl || ''}
+                  onChange={(e) =>
+                    setResultPage((prev) => ({ ...prev, signatureImageUrl: e.target.value }))
+                  }
+                  placeholder="https://... ou importe une image de signature"
+                  className="flex-1 min-w-[200px] px-3 py-2 bg-white border border-[#D6CEC2] rounded-lg text-xs text-[#1E1B18]"
+                />
+                <label className="px-3 py-2 bg-white hover:bg-[#EFEAE1] border border-[#D6CEC2] rounded-lg text-xs font-semibold text-[#21463A] cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Importer signature</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleSignatureImageUpload}
+                    className="hidden"
+                  />
+                </label>
+                {resultPage.signatureImageUrl && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setResultPage((prev) => ({ ...prev, signatureImageUrl: '' }))
+                    }
+                    className="px-2.5 py-2 bg-white hover:bg-[#FEF2F2] border border-[#E5DDD0] rounded-lg text-xs font-semibold text-[#C83E4D] cursor-pointer"
+                  >
+                    Retirer l’image
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {(resultPage.signatureImageUrl?.trim() || resultPage.signatureName?.trim()) && (
+              <div className="pt-2 border-t border-[#E5DDD0]/80 bg-[#FAF6EE] rounded-lg px-4 py-2">
                 <PostalSignatureBlock
                   signatureName={resultPage.signatureName}
                   signatureTitle={resultPage.signatureTitle}
+                  signatureImageUrl={resultPage.signatureImageUrl}
                   compact
                 />
               </div>

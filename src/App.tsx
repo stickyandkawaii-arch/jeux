@@ -37,6 +37,7 @@ import { DEFAULT_GAMES } from './data/defaultGames';
 import { DEFAULT_POST_INTERACTIONS, DEFAULT_POST_OFFICE_SETTINGS } from './data/defaultPostInteractions';
 import { DEFAULT_ADVENT_DAYS, DEFAULT_ADVENT_SETTINGS } from './data/defaultAdventDays';
 import { DEFAULT_MAIL_CLUB_SETTINGS } from './data/defaultMailClubSettings';
+import { getAuthHeaders } from './utils/archiveRewardsClient';
 import {
   collectAdventureGameIdSet,
   deleteAdventureFromFirestore,
@@ -2631,7 +2632,7 @@ export default function App() {
           isBvView ||
           Boolean(playingGame) ||
           Boolean(resolvingGameCode);
-        const needsPost = subApp === 'poste' || subApp === 'mailclub' || isBvView;
+        const needsPost = subApp === 'poste' || subApp === 'mailclub' || subApp === 'account' || isBvView;
         const needsAdvent = subApp === 'avent' || isBvView;
         const needsMailClub =
           !bootLoadedCloudRef.current.mailclub &&
@@ -2782,20 +2783,44 @@ export default function App() {
 
             let hasServerPosts = false;
             if (dataPost) {
-              if (Array.isArray(dataPost.deletedIds) && dataPost.deletedIds.length > 0) {
-                addDeletedPostIds(dataPost.deletedIds);
-                dataPost.deletedIds.forEach((dId: string) => {
-                  const clean = String(dId || '').toLowerCase().trim();
-                  if (clean) {
-                    deletedSet.add(clean);
-                    for (const [k, v] of postMap.entries()) {
-                      if (v.id.toLowerCase() === clean || String(v.shortCode || '').toLowerCase() === clean) {
-                        postMap.delete(k);
-                      }
+              const serverDeletedSet = new Set<string>(
+                Array.isArray(dataPost.deletedIds)
+                  ? dataPost.deletedIds.map((dId: string) => String(dId || '').toLowerCase().trim()).filter(Boolean)
+                  : []
+              );
+
+              if (Array.isArray(dataPost.interactions)) {
+                // Remove from local deleted cache any interaction actively present on the server
+                const activeOnServer = new Set<string>();
+                dataPost.interactions.forEach((item: PostInteraction) => {
+                  if (!item || !item.id) return;
+                  const idLow = String(item.id).toLowerCase().trim();
+                  const codeLow = String(item.shortCode || '').toLowerCase().trim();
+                  if (!serverDeletedSet.has(idLow)) activeOnServer.add(idLow);
+                  if (codeLow && !serverDeletedSet.has(codeLow)) activeOnServer.add(codeLow);
+                });
+                if (activeOnServer.size > 0) {
+                  const nextLocalDeleted = Array.from(deletedSet).filter((d) => !activeOnServer.has(d));
+                  if (nextLocalDeleted.length !== deletedSet.size) {
+                    deletedSet.clear();
+                    nextLocalDeleted.forEach((d) => deletedSet.add(d));
+                    try { localStorage.setItem('mailclub_deleted_post_ids', JSON.stringify(nextLocalDeleted)); } catch (e) {}
+                  }
+                }
+              }
+
+              if (serverDeletedSet.size > 0) {
+                addDeletedPostIds(Array.from(serverDeletedSet));
+                serverDeletedSet.forEach((clean) => {
+                  deletedSet.add(clean);
+                  for (const [k, v] of postMap.entries()) {
+                    if (v.id.toLowerCase() === clean || String(v.shortCode || '').toLowerCase() === clean) {
+                      postMap.delete(k);
                     }
                   }
                 });
               }
+
               if (Array.isArray(dataPost.interactions)) {
                 hasServerPosts = true;
                 dataPost.interactions.forEach((item: PostInteraction) => {
@@ -5228,9 +5253,10 @@ export default function App() {
     });
 
     try {
+      const authHeaders = await getAuthHeaders({ 'Content-Type': 'application/json' });
       await fetch('/api/post-logs', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders,
         body: JSON.stringify({ log: logRecord }),
       });
     } catch (e) {}
@@ -7524,6 +7550,11 @@ export default function App() {
           shopSettings={shopSettings}
           customers={shopCustomers}
           newsletterSubscribers={shopNewsletter}
+          completedPostLogs={postLogs.filter(
+            (l) =>
+              Boolean(currentUserEmail) &&
+              (l.visitorEmail || '').trim().toLowerCase() === currentUserEmail.trim().toLowerCase()
+          )}
           currentUserEmail={currentUserEmail}
           isSubscriber={isUserSubscriber(currentUserEmail)}
           onSaveCustomer={handleSaveShopCustomer}
@@ -7649,6 +7680,22 @@ export default function App() {
           settings={postSettings}
           currentUserEmail={currentUserEmail}
           isSubscriber={isUserSubscriber(currentUserEmail)}
+          isResidentSubscriber={(() => {
+            const clean = (currentUserEmail || '').trim().toLowerCase();
+            if (!clean) return false;
+            if (isAdminEmail(clean)) return true;
+            return shopSubscriptions.some((s) => {
+              const subEmail = (s.customerEmail || s.customer?.email || '').trim().toLowerCase();
+              if (subEmail !== clean || s.status !== 'active') return false;
+              const hay = `${s.formulaId || ''} ${s.formulaName || ''}`.toLowerCase();
+              return (
+                hay.includes('résident') ||
+                hay.includes('resident') ||
+                hay.includes('mousquetaire') ||
+                hay.includes('2')
+              );
+            });
+          })()}
           activeInteraction={activePostInteraction}
           onSelectInteraction={(item) => {
             setActivePostInteraction(item);

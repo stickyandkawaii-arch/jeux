@@ -14,17 +14,19 @@ export interface MailClubPromoCardProps {
 const COPY_BY_CONTEXT = {
   games: {
     kicker: 'Club Sticky · Le Mail Club',
-    title: 'Envie de débloquer tous les jeux et recevoir nos courriers ?',
-    body: 'Chaque mois, découvre une enveloppe illustrée dans ta boîte aux lettres : lettre cozy, stickers, activités papier et codes exclusifs pour jouer à toutes les créations et aventures du Salon des Jeux.',
+    title: 'Débloque tous les jeux avec mes courriers',
+    subscriberTitle: 'Ton espace Mail Club',
+    body: 'Chaque mois, je t’envoie une enveloppe illustrée dans ta boîte aux lettres : lettre cozy, stickers, activités papier et codes exclusifs pour jouer à toutes mes créations et aventures du Salon des Jeux.',
     subscriberBody:
-      'Retrouve les deux formules du mois, les éditions à l’unité et les nouveautés envoyées chaque mois dans ta boîte aux lettres.',
+      'Retrouve les deux formules du mois, les éditions à l’unité et mes prochaines surprises envoyées chaque mois dans ta boîte aux lettres.',
   },
   postoffice: {
     kicker: 'Club Sticky · Le Mail Club',
-    title: 'Envie de recevoir nos courriers chez toi ?',
-    body: 'Chaque mois, reçois une lettre illustrée ou une enquête dans ta boîte aux lettres avec des stickers, des indices et les codes qui ouvrent les coffres et plis secrets du Bureau de Poste.',
+    title: 'Découvre mes courriers du mois',
+    subscriberTitle: 'Ton espace Mail Club',
+    body: 'Chaque mois, je t’envoie une lettre illustrée ou une enquête dans ta boîte aux lettres avec des stickers, des indices et les codes qui ouvrent les coffres et plis secrets du Bureau de Poste.',
     subscriberBody:
-      'Retrouve les deux formules du mois, les éditions à l’unité et les prochains courriers préparés pour le Bureau de Poste Virtuel.',
+      'Retrouve les deux formules du mois, les éditions à l’unité et mes prochains courriers reliés au Bureau de Poste.',
   },
 } as const;
 
@@ -81,7 +83,7 @@ export const MailClubPromoCard: React.FC<MailClubPromoCardProps> = ({
               className="text-lg sm:text-xl font-extrabold text-[#1D3B31] leading-snug"
               style={{ fontFamily: "'Fraunces', Georgia, serif" }}
             >
-              {copy.title}
+              {isSubscriber ? copy.subscriberTitle : copy.title}
             </h2>
             <p className="text-xs sm:text-[13.5px] text-[#554E47] leading-relaxed">
               {isSubscriber ? copy.subscriberBody : copy.body}

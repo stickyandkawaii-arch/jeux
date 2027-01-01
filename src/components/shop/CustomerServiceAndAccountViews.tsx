@@ -32,6 +32,8 @@ import {
 } from 'lucide-react';
 import {
   MailClubMonthlyExclusive,
+  MemberArchiveReward,
+  PostInteractionLog,
   ShopCustomerAddress,
   ShopCustomerProfile,
   ShopLegalPageSlug,
@@ -41,6 +43,10 @@ import {
   ShopStoreSettings,
   ShopSubscription,
 } from '../../types';
+import { ValbrumeArchiveRewardCard } from '../common/ValbrumeArchiveRewardCard';
+import { StampPassportSection } from '../account/StampPassportSection';
+import { AccountPreviewMode } from '../../utils/passportStampsClient';
+import { fetchMyArchiveRewards } from '../../utils/archiveRewardsClient';
 import { OfficialShopHeader } from '../OfficialShopHeader';
 import { Footer } from '../Footer';
 import { ScrollToTopButton } from '../ScrollToTopButton';
@@ -1895,6 +1901,7 @@ export const CustomerAccountView: React.FC<
     shopSettings?: ShopStoreSettings;
     customers: ShopCustomerProfile[];
     newsletterSubscribers: ShopNewsletterSubscriber[];
+    completedPostLogs?: PostInteractionLog[];
     onSaveCustomer: (customer: ShopCustomerProfile) => Promise<void> | void;
     onSaveSubscription?: (sub: ShopSubscription) => Promise<void> | void;
     onSaveNewsletterSubscriber: (sub: ShopNewsletterSubscriber) => Promise<void> | void;
@@ -1907,6 +1914,7 @@ export const CustomerAccountView: React.FC<
   shopSettings,
   customers,
   newsletterSubscribers,
+  completedPostLogs = [],
   onSaveCustomer,
   onSaveSubscription,
   onSaveNewsletterSubscriber,
@@ -1943,6 +1951,35 @@ export const CustomerAccountView: React.FC<
   const [expandedSubHistoryId, setExpandedSubHistoryId] = useState<string | null>(null);
   const [activeSubInvoice, setActiveSubInvoice] = useState<ShopInvoiceData | null>(null);
   const [updatingPaymentSubId, setUpdatingPaymentSubId] = useState<string | null>(null);
+  const [archiveRewards, setArchiveRewards] = useState<MemberArchiveReward[]>([]);
+  const [archiveRewardsLoaded, setArchiveRewardsLoaded] = useState<boolean>(false);
+
+  const isAdminAccount = isAdminEmail(loggedEmail);
+  const [accountPreviewMode, setAccountPreviewMode] = useState<AccountPreviewMode>('actual');
+  const [accountTab, setAccountTab] = useState<'orders' | 'mailclub' | 'profile'>('orders');
+
+  useEffect(() => {
+    if (!loggedEmail || !auth.currentUser) {
+      setArchiveRewards([]);
+      setArchiveRewardsLoaded(true);
+      return;
+    }
+    let active = true;
+    setArchiveRewardsLoaded(false);
+    fetchMyArchiveRewards(isAdminAccount ? accountPreviewMode : 'actual')
+      .then((list) => {
+        if (active) setArchiveRewards(list);
+      })
+      .catch(() => {
+        if (active) setArchiveRewards([]);
+      })
+      .finally(() => {
+        if (active) setArchiveRewardsLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [loggedEmail, completedPostLogs.length, isAdminAccount, accountPreviewMode]);
   const [paymentUpdateSession, setPaymentUpdateSession] = useState<{
     subId: string;
     checkoutId: string;
@@ -2039,13 +2076,82 @@ export const CustomerAccountView: React.FC<
     [mySubscriptions]
   );
 
+  const effectiveMailClubAccess = useMemo(() => {
+    if (!isAdminAccount || accountPreviewMode === 'actual') return mailClubAccess;
+    if (accountPreviewMode === 'non_subscriber') {
+      return {
+        ...mailClubAccess,
+        hasAccess: false,
+        allowedAudiences: [] as ('all' | 'voyageur' | 'resident')[],
+      };
+    }
+    if (accountPreviewMode === 'voyageur') {
+      return {
+        ...mailClubAccess,
+        hasAccess: true,
+        allowedAudiences: ['all', 'voyageur'] as ('all' | 'voyageur' | 'resident')[],
+      };
+    }
+    return {
+      ...mailClubAccess,
+      hasAccess: true,
+      allowedAudiences: ['all', 'voyageur', 'resident'] as ('all' | 'voyageur' | 'resident')[],
+    };
+  }, [isAdminAccount, accountPreviewMode, mailClubAccess]);
+
+  const displayedSubscriptions = useMemo<ShopSubscription[]>(() => {
+    if (!isAdminAccount || accountPreviewMode === 'actual') return mySubscriptions;
+    if (accountPreviewMode === 'non_subscriber') return [];
+
+    const isResident = accountPreviewMode === 'resident';
+    const now = Date.now();
+    const nextMonth = new Date(now);
+    nextMonth.setMonth(nextMonth.getMonth() + 1);
+    nextMonth.setDate(1);
+    nextMonth.setHours(10, 0, 0, 0);
+
+    return [
+      {
+        id: isResident ? 'preview-sub-resident' : 'preview-sub-voyageur',
+        subscriptionNumber: isResident ? 'MC-APERCU-RES' : 'MC-APERCU-VOY',
+        formulaId: isResident ? 'resident' : 'voyageur',
+        formulaName: isResident ? 'Formule Résident' : 'Formule Voyageur',
+        amountCents: isResident ? 1600 : 1200,
+        currency: 'EUR',
+        interval: 'month',
+        planType: 'recurring_monthly',
+        startMonthLabel: 'Janvier 2027',
+        status: 'active',
+        customerEmail: loggedEmail || 'apercu@clubsticky.fr',
+        customer: {
+          fullName: isResident ? 'Membre Résident (test)' : 'Membre Voyageur (test)',
+          email: loggedEmail || 'apercu@clubsticky.fr',
+          addressLine1: '12 rue du Moulin',
+          postalCode: '59000',
+          city: 'Valbrume',
+          countryCode: 'FR',
+        },
+        cardBrand: 'VISA',
+        cardLast4: '4242',
+        isTest: true,
+        mandateAcceptedAt: now,
+        startedAt: now,
+        currentPeriodStartAt: now,
+        nextBillingAt: nextMonth.getTime(),
+        billingHistory: [],
+        createdAt: now,
+        updatedAt: now,
+      },
+    ];
+  }, [isAdminAccount, accountPreviewMode, mySubscriptions, loggedEmail]);
+
   const [currentExclusive, setCurrentExclusive] = useState<MailClubMonthlyExclusive | null>(null);
   const [showExclusiveModal, setShowExclusiveModal] = useState(false);
   const [selectedExclusiveItemId, setSelectedExclusiveItemId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    if (!fbUser || !mailClubAccess.hasAccess) {
+    if (!fbUser || !effectiveMailClubAccess.hasAccess) {
       setCurrentExclusive(null);
       return;
     }
@@ -2059,14 +2165,17 @@ export const CustomerAccountView: React.FC<
     return () => {
       cancelled = true;
     };
-  }, [fbUser?.uid, mailClubAccess.hasAccess]);
+  }, [fbUser?.uid, effectiveMailClubAccess.hasAccess]);
 
   const visibleExclusiveItems = useMemo(
     () =>
       currentExclusive
-        ? filterExclusiveItemsForMember(currentExclusive.items, mailClubAccess.allowedAudiences)
+        ? filterExclusiveItemsForMember(
+            currentExclusive.items,
+            effectiveMailClubAccess.allowedAudiences
+          )
         : [],
-    [currentExclusive, mailClubAccess.allowedAudiences]
+    [currentExclusive, effectiveMailClubAccess.allowedAudiences]
   );
 
   const exclusiveEditionDates = useMemo(
@@ -2836,44 +2945,108 @@ export const CustomerAccountView: React.FC<
             </div>
           </div>
 
-          {/* Raccourcis rapides sur mobile & desktop */}
-          <div className="grid grid-cols-3 gap-2 sm:gap-3">
-            <button
-              type="button"
-              onClick={() => document.getElementById('compte-commandes')?.scrollIntoView({ behavior: 'smooth' })}
-              className="bg-white hover:bg-[#FAF7F2] border border-[#D4E0DC] rounded-xl p-3 text-left transition-colors cursor-pointer"
-            >
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#5C534A]">
-                <Package className="w-3.5 h-3.5 text-[#C83E4D] shrink-0" />
-                <span className="truncate">Commandes</span>
-              </div>
-              <div className="text-lg font-bold text-[#21463A] tabular-nums mt-0.5">{myOrders.length}</div>
-            </button>
-            <button
-              type="button"
-              onClick={() => document.getElementById('compte-mailclub')?.scrollIntoView({ behavior: 'smooth' })}
-              className="bg-white hover:bg-[#FAF7F2] border border-[#D4E0DC] rounded-xl p-3 text-left transition-colors cursor-pointer"
-            >
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#5C534A]">
-                <Sparkles className="w-3.5 h-3.5 text-[#B82E3D] shrink-0" />
-                <span className="truncate">Mail Club</span>
-              </div>
-              <div className="text-lg font-bold text-[#21463A] tabular-nums mt-0.5">{mySubscriptions.length}</div>
-            </button>
-            <button
-              type="button"
-              onClick={() => document.getElementById('compte-coordonnees')?.scrollIntoView({ behavior: 'smooth' })}
-              className="bg-white hover:bg-[#FAF7F2] border border-[#D4E0DC] rounded-xl p-3 text-left transition-colors cursor-pointer"
-            >
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#5C534A]">
-                <User className="w-3.5 h-3.5 text-[#21463A] shrink-0" />
-                <span className="truncate">Mes infos</span>
-              </div>
-              <div className="text-xs font-semibold text-[#21463A] truncate mt-1.5">
-                {addr1 ? 'Complètes' : 'À compléter'}
-              </div>
-            </button>
+          {/* Navigation par sous-onglets (mobile & desktop) */}
+          <div
+            role="tablist"
+            aria-label="Sections de mon espace client"
+            className="grid grid-cols-3 gap-2 sm:gap-3"
+          >
+            {(
+              [
+                {
+                  id: 'orders' as const,
+                  label: 'Commandes',
+                  sub: `${myOrders.length}`,
+                  icon: Package,
+                  accent: 'text-[#C83E4D]',
+                },
+                {
+                  id: 'mailclub' as const,
+                  label: 'Mail Club',
+                  sub: `${displayedSubscriptions.length}`,
+                  icon: Sparkles,
+                  accent: 'text-[#B82E3D]',
+                },
+                {
+                  id: 'profile' as const,
+                  label: 'Mes infos',
+                  sub: addr1 ? 'Complètes' : 'À compléter',
+                  icon: User,
+                  accent: 'text-[#21463A]',
+                },
+              ]
+            ).map((tab) => {
+              const Icon = tab.icon;
+              const isActive = accountTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  role="tab"
+                  type="button"
+                  aria-selected={isActive}
+                  onClick={() => setAccountTab(tab.id)}
+                  className={`rounded-xl p-3 text-left transition-all cursor-pointer border min-w-0 ${
+                    isActive
+                      ? 'bg-[#21463A] border-[#21463A] text-white shadow-xs'
+                      : 'bg-white hover:bg-[#FAF7F2] border-[#D4E0DC] text-[#21463A]'
+                  }`}
+                >
+                  <div
+                    className={`flex items-center gap-1.5 text-[11px] font-semibold ${
+                      isActive ? 'text-[#E8DFCE]' : 'text-[#5C534A]'
+                    }`}
+                  >
+                    <Icon
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        isActive ? 'text-[#F3D27A]' : tab.accent
+                      }`}
+                    />
+                    <span className="truncate">{tab.label}</span>
+                  </div>
+                  <div
+                    className={`mt-1 truncate ${
+                      tab.id === 'orders' || tab.id === 'mailclub'
+                        ? 'text-base sm:text-lg font-bold tabular-nums'
+                        : 'text-xs font-semibold mt-1.5'
+                    } ${isActive ? 'text-white' : 'text-[#21463A]'}`}
+                  >
+                    {tab.sub}
+                  </div>
+                </button>
+              );
+            })}
           </div>
+
+          {isAdminAccount && accountTab === 'mailclub' && (
+            <div className="rounded-2xl bg-[#FAF6EE] border border-[#D4E0DC] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-[#21463A]">
+                Aperçu admin du compte :
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { id: 'actual', label: 'Mon profil' },
+                    { id: 'non_subscriber', label: 'Non abonné' },
+                    { id: 'voyageur', label: 'Abonné Voyageur' },
+                    { id: 'resident', label: 'Abonné Résident' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setAccountPreviewMode(opt.id)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer border ${
+                      accountPreviewMode === opt.id
+                        ? 'bg-[#21463A] text-white border-[#21463A]'
+                        : 'bg-white text-[#21463A] border-[#D4E0DC] hover:bg-[#EEF6F3]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {fbUser && !fbUser.emailVerified && (
             <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
@@ -2894,7 +3067,8 @@ export const CustomerAccountView: React.FC<
             </div>
           )}
 
-          {/* Mes commandes (immédiatement visible en haut de l'espace client) */}
+          {/* Onglet : Mes commandes */}
+          {accountTab === 'orders' && (
           <section id="compte-commandes" className="bg-white border border-[#D4E0DC] rounded-[24px] p-4 sm:p-6 space-y-4">
             <h2 className="font-editorial text-xl font-bold text-[#1E1B18] flex items-center gap-2">
               <Package className="w-5 h-5 text-[#C83E4D] shrink-0" />
@@ -2911,14 +3085,17 @@ export const CustomerAccountView: React.FC<
               onOpenRetraction={onOpenRetraction}
             />
           </section>
+          )}
 
-          {/* Mon abonnement Mail Club (Self-service SumUp) */}
+          {/* Onglet : Mon abonnement Mail Club + Carnet de tampons */}
+          {accountTab === 'mailclub' && (
+          <div className="space-y-5 min-w-0 max-w-full">
           <section id="compte-mailclub" className="relative bg-white border border-[#D4E0DC] rounded-[24px] p-4 sm:p-6 space-y-5 overflow-hidden min-w-0 max-w-full">
             <HollySprigCorner className="top-2.5 right-2.5 opacity-70" />
             <div className="flex flex-wrap items-center justify-between gap-2 min-w-0 pr-11">
               <h2 className="font-editorial text-xl font-bold text-[#21463A] flex items-center gap-2 min-w-0">
                 <Sparkles className="w-5 h-5 text-[#B82E3D] shrink-0" />
-                <span className="[overflow-wrap:anywhere]">Mon abonnement Mail Club ({mySubscriptions.length})</span>
+                <span className="[overflow-wrap:anywhere]">Mon abonnement Mail Club ({displayedSubscriptions.length})</span>
               </h2>
               <button
                 type="button"
@@ -2929,7 +3106,13 @@ export const CustomerAccountView: React.FC<
               </button>
             </div>
 
-            {mailClubAccess.hasAccess && currentExclusive && visibleExclusiveItems.length > 0 && exclusiveEditionDates && (
+            {isAdminAccount && accountPreviewMode === 'non_subscriber' && (
+              <div className="rounded-xl border border-dashed border-[#D4E0DC] bg-[#FAF6EE]/60 px-4 py-3 text-xs text-[#5C534A]">
+                Aperçu <strong>Non abonné</strong> : la gazette du Mail Club est masquée, et le carnet de tampons ci-dessous affiche la version découverte.
+              </div>
+            )}
+
+            {effectiveMailClubAccess.hasAccess && currentExclusive && visibleExclusiveItems.length > 0 && exclusiveEditionDates && (
               <div className="rounded-2xl bg-[#FAF6EE] border border-[#E5DDD0] p-4 sm:p-5 space-y-4 min-w-0 max-w-full overflow-hidden">
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-3.5 border-b border-[#E5DDD0] min-w-0">
                   <div className="min-w-0 flex-1 space-y-1">
@@ -3063,13 +3246,13 @@ export const CustomerAccountView: React.FC<
               </div>
             )}
 
-            {mySubscriptions.length > 0 && !mailClubAccess.hasAccess && (
+            {displayedSubscriptions.length > 0 && !effectiveMailClubAccess.hasAccess && !(isAdminAccount && accountPreviewMode === 'non_subscriber') && (
               <div className="p-3.5 rounded-2xl bg-[#FAF7F2] border border-[#E5DDD0] text-xs text-[#5C534A]">
                 L’espace exclusif du mois à venir est réservé aux membres ayant réglé et conservant un abonnement ou pack actif pour l’édition suivante.
               </div>
             )}
 
-            {mySubscriptions.length === 0 ? (
+            {displayedSubscriptions.length === 0 ? (
               <div className="p-4 rounded-2xl bg-[#FAF7F2] border border-[#E5DDD0] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <p className="text-xs text-[#5C534A] leading-relaxed">
                   Tu n’as pas encore d’abonnement actif au Mail Club Sticky. Reçois chaque mois mes créations papeterie et débloque tous les jeux et l’Avent !
@@ -3084,7 +3267,8 @@ export const CustomerAccountView: React.FC<
               </div>
             ) : (
               <div className="space-y-4">
-                {mySubscriptions.map((sub) => {
+                {displayedSubscriptions.map((sub) => {
+                  const isPreviewSub = sub.id.startsWith('preview-sub-');
                   const statusLabel =
                     sub.status === 'active'
                       ? 'Actif'
@@ -3136,10 +3320,12 @@ export const CustomerAccountView: React.FC<
                               {statusLabel}
                             </span>
                             <span className="px-2.5 py-0.5 rounded-lg border border-[#D4E0DC] bg-white text-[#21463A] text-[11px] font-bold">
-                              {getSubscriptionPlanBadgeLabel(sub.planType, sub.durationMonths, {
-                                isGifted: sub.isGifted,
-                                paymentProvider: sub.paymentProvider,
-                              })}
+                              {isPreviewSub
+                                ? 'Abonnement simulé (aperçu test)'
+                                : getSubscriptionPlanBadgeLabel(sub.planType, sub.durationMonths, {
+                                    isGifted: sub.isGifted,
+                                    paymentProvider: sub.paymentProvider,
+                                  })}
                             </span>
                             {sub.startMonthLabel && (
                               <span className="px-2.5 py-0.5 rounded-lg border border-[#E5DDD0] bg-white text-[#1E1B18] text-[11px] font-semibold">
@@ -3239,7 +3425,7 @@ export const CustomerAccountView: React.FC<
                             </button>
                           )}
 
-                          {sub.status !== 'cancelled' && (
+                          {!isPreviewSub && sub.status !== 'cancelled' && (
                             <>
                               <button
                                 type="button"
@@ -3566,7 +3752,73 @@ export const CustomerAccountView: React.FC<
             )}
           </section>
 
-          {/* Profile & Addresses + Newsletter */}
+          {/* Mon carnet de tampons & Archives de Valbrume (sous Mon abonnement Mail Club) */}
+          <div id="compte-tampons" className="space-y-5 min-w-0 max-w-full">
+              <StampPassportSection
+                userKey={`${fbUser?.uid || loggedEmail}:${mySubscriptions.map((s) => `${s.id}-${s.status}`).join(',')}`}
+                isAdminHint={isAdminAccount}
+                previewMode={isAdminAccount ? accountPreviewMode : 'actual'}
+                onOpenPostOffice={nav.onSwitchToPostOffice}
+                onOpenMailClub={nav.onSwitchToMailClub}
+                onOpenActivity={(code) => navigateToPath(`/poste/${encodeURIComponent(code)}`)}
+              />
+
+              {(effectiveMailClubAccess.hasAccess ||
+                (isAdminAccount && accountPreviewMode !== 'non_subscriber') ||
+                archiveRewards.length > 0) && (
+                <div className="rounded-[24px] bg-white border border-[#D4E0DC] p-4 sm:p-6 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="space-y-0.5">
+                      <h3 className="font-editorial text-lg font-semibold text-[#21463A] flex items-center gap-2">
+                        <FileText className="w-4 h-4 text-[#B82E3D]" />
+                        <span>Les archives retrouvées de Valbrume</span>
+                      </h3>
+                      <p className="text-[11px] sm:text-xs text-[#6E655B]">
+                        Documents municipaux authentifiés et conservés durablement dans ta collection.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={nav.onSwitchToPostOffice}
+                      className="text-xs font-semibold text-[#21463A] hover:text-[#B82E3D] inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <span>Bureau de Poste</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {!archiveRewardsLoaded ? (
+                    <div className="py-6 text-center text-xs text-[#6E655B]">
+                      Chargement de tes archives...
+                    </div>
+                  ) : archiveRewards.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-[#D4E0DC] bg-[#FAF6EE]/60 px-4 py-6 text-center space-y-1.5">
+                      <p className="text-xs font-semibold text-[#37322D]">
+                        Aucun document d’archive retrouvé pour le moment.
+                      </p>
+                      <p className="text-[11px] text-[#6E655B]">
+                        Termine les enquêtes municipales du Bureau de Poste de Valbrume pour enrichir ta collection personnelle.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      {archiveRewards.map((reward) => (
+                        <ValbrumeArchiveRewardCard
+                          key={reward.id}
+                          reward={reward}
+                          compact
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+          </div>
+          </div>
+          )}
+
+          {/* Onglet : Mes informations personnelles & RGPD */}
+          {accountTab === 'profile' && (
           <div id="compte-coordonnees" className="grid grid-cols-1 lg:grid-cols-2 items-start gap-6">
             <form
               onSubmit={handleSaveProfile}
@@ -3792,6 +4044,7 @@ export const CustomerAccountView: React.FC<
             </section>
             </div>
           </div>
+          )}
         </div>
       )}
       <ShopInvoiceModal invoice={activeSubInvoice} onClose={() => setActiveSubInvoice(null)} />

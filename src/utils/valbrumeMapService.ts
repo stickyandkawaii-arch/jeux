@@ -707,6 +707,113 @@ export async function downloadPrintableA5Pdf(
 }
 
 /**
+ * Exports a crisp 300-DPI ISO A5 landscape PNG file (2480 x 1748 px)
+ * directly from the rendered vector SVG (preserving exact visible map elements).
+ */
+export async function downloadPrintableA5Png(
+  svgElement: SVGSVGElement,
+  title = 'plan-de-valbrume'
+): Promise<void> {
+  const clone = prepareCleanPrintableSvgClone(svgElement);
+  namespaceSvgIds(clone, 'vmap-png-');
+  await inlineSvgExternalImages(clone);
+
+  const vb = svgElement.viewBox?.baseVal;
+  const srcW = vb && vb.width > 0 ? vb.width : 1200;
+  const srcH = vb && vb.height > 0 ? vb.height : 848;
+
+  // 300 DPI pixel canvas matching ISO A5 landscape (210mm x 148mm)
+  const PAGE_W = 2480;
+  const PAGE_H = 1748;
+  const MM = PAGE_W / 210;
+  const marginSide = Math.round(2 * MM);
+  const marginTop = Math.round(2 * MM);
+  const footerBand = Math.round(6 * MM);
+  const availW = PAGE_W - marginSide * 2;
+  const availH = PAGE_H - marginTop - footerBand;
+
+  const renderW = PAGE_W;
+  const renderH = Math.round((renderW * srcH) / srcW);
+  clone.setAttribute('width', String(renderW));
+  clone.setAttribute('height', String(renderH));
+
+  const serializer = new XMLSerializer();
+  const svgString = `<?xml version="1.0" encoding="UTF-8"?>\n${serializer.serializeToString(clone)}`;
+  const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+  const svgUrl = URL.createObjectURL(svgBlob);
+
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const image = new Image();
+      image.decoding = 'async';
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error('Impossible de générer le rendu PNG du plan.'));
+      image.src = svgUrl;
+    });
+
+    const canvas = document.createElement('canvas');
+    canvas.width = PAGE_W;
+    canvas.height = PAGE_H;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Contexte graphique indisponible pour l’export PNG.');
+    }
+
+    ctx.fillStyle = '#F6F1E5';
+    ctx.fillRect(0, 0, PAGE_W, PAGE_H);
+
+    const aspect = srcW / srcH;
+    let drawW = availW;
+    let drawH = drawW / aspect;
+    if (drawH > availH) {
+      drawH = availH;
+      drawW = drawH * aspect;
+    }
+    const offsetX = Math.round((PAGE_W - drawW) / 2);
+    const offsetY = Math.round(marginTop + (availH - drawH) / 2);
+
+    ctx.drawImage(img, offsetX, offsetY, Math.round(drawW), Math.round(drawH));
+
+    // Bottom copyright footer (outside map frame)
+    ctx.fillStyle = '#6F6255';
+    ctx.font = `500 ${Math.round(2.45 * MM)}px 'Plus Jakarta Sans', 'Jost', 'Helvetica Neue', Arial, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(
+      '© Sticky & Kawaii — Tous droits réservés',
+      PAGE_W / 2,
+      PAGE_H - Math.round(2.9 * MM)
+    );
+
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (b) => {
+          if (b) resolve(b);
+          else reject(new Error('Échec de la création du fichier PNG.'));
+        },
+        'image/png',
+        1
+      );
+    });
+
+    const safeName = sanitizeFilenameSlug(title);
+    const downloadUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = downloadUrl;
+    link.download = `${safeName}-A5.png`;
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    window.setTimeout(() => {
+      if (link.parentNode) link.parentNode.removeChild(link);
+      URL.revokeObjectURL(downloadUrl);
+    }, 2000);
+  } finally {
+    URL.revokeObjectURL(svgUrl);
+  }
+}
+
+/**
  * Prints the clean ISO A5 landscape vector map directly via the main window
  * using an isolated @media print container with uniquely namespaced SVG IDs.
  */

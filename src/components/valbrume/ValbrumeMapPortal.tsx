@@ -8,6 +8,7 @@ import {
   RotateCcw,
   Printer,
   FileDown,
+  ImageDown,
   Pencil,
   X,
   MapPin,
@@ -34,6 +35,7 @@ import type {
 } from '../../types/valbrumeMap';
 import {
   downloadPrintableA5Pdf,
+  downloadPrintableA5Png,
   downloadValbrumeItineraryA5WelcomePng,
   exportValbrumeMapJson,
   fetchAdminValbrumeMap,
@@ -195,6 +197,7 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
   const [searchOpen, setSearchOpen] = useState(false);
   const [printMenuOpen, setPrintMenuOpen] = useState(false);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [isExportingPng, setIsExportingPng] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [dismissedAnnouncementKey, setDismissedAnnouncementKey] = useState<string | null>(null);
   const [routePanelOpen, setRoutePanelOpen] = useState(false);
@@ -1883,6 +1886,19 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
     }
   };
 
+  const handleDownloadPngA5 = async () => {
+    if (!svgRef.current || isExportingPng) return;
+    setIsExportingPng(true);
+    try {
+      await downloadPrintableA5Png(svgRef.current, `plan-${renderedMap.meta.title}`);
+      setPrintMenuOpen(false);
+    } catch {
+      // Fallback gracefully if PNG rendering fails
+    } finally {
+      setIsExportingPng(false);
+    }
+  };
+
   const toggleFullscreen = () => {
     setIsFullscreen((prev) => !prev);
   };
@@ -2089,6 +2105,24 @@ export const ValbrumeMapPortal: React.FC<ValbrumeMapPortalProps> = ({
                       </div>
                     </div>
                   </button>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={handleDownloadPngA5}
+                      disabled={isExportingPng}
+                      className="w-full px-3 py-2 rounded-lg text-left hover:bg-[#EEF6F3] flex items-start gap-2.5 cursor-pointer disabled:opacity-60"
+                    >
+                      <ImageDown className="w-4 h-4 text-[#21463A] shrink-0 mt-0.5" />
+                      <div>
+                        <div className="text-xs font-bold text-[#1D3B31]">
+                          {isExportingPng ? 'Génération du PNG…' : 'Télécharger en PNG (A5)'}
+                        </div>
+                        <div className="text-[10.5px] text-[#5C534A]">
+                          Image PNG haute définition 300 DPI (2480 × 1748 px)
+                        </div>
+                      </div>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={handlePrintA5}

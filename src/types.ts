@@ -484,7 +484,24 @@ export type PostInteractionType =
   | 'vault_code'      // Coffre à code (ex: 4 chiffres -> ouvre une page résultat)
   | 'envelope_reveal' // Enveloppe cachetée à ouvrir (clic ou mot/code secret)
   | 'secret_letter'   // Lettre confidentielle à déverrouiller par mot/phrase secrète
-  | 'postal_stamp';   // Tampon postal du mois / carte collector à valider
+  | 'postal_stamp'    // Tampon postal du mois / carte collector à valider
+  | 'municipal_report'; // Rapport d'enquête municipal validé côté serveur
+
+export interface PostReportOption {
+  id: string;
+  label: string;
+}
+
+export interface PostReportQuestion {
+  id: string;
+  number: number;
+  section?: string;
+  prompt: string;
+  kind: 'text' | 'textarea' | 'date' | 'date_parts' | 'dual_number' | 'checkbox' | 'radio';
+  placeholder?: string;
+  helperText?: string;
+  options?: PostReportOption[];
+}
 
 export interface PostResultPage {
   headline: string;
@@ -505,6 +522,7 @@ export interface PostResultPage {
   bodyFontStyle?: 'standard' | 'handwritten' | 'cursive';
   signatureName?: string;
   signatureTitle?: string;
+  signatureImageUrl?: string;
 }
 
 export interface PostAlternateResult {
@@ -520,6 +538,7 @@ export interface PostInteraction {
   description: string;
   interactionType: PostInteractionType;
   accessType: 'public' | 'subscribers';
+  accessTier?: 'all' | 'voyageur' | 'resident';
   isDraft: boolean;
   openButtonLabel?: string;
   createdAt: number;
@@ -539,6 +558,12 @@ export interface PostInteraction {
     envelopePrompt?: string;
     requireCodeForEnvelope?: boolean;
     soundEnabled?: boolean;
+    // Municipal investigation report fields (answers are NEVER stored here — validated server-side!)
+    reportSponsor?: string;
+    reportReference?: string;
+    reportIntro?: string;
+    reportSubmitLabel?: string;
+    reportQuestions?: PostReportQuestion[];
   };
   resultPage: PostResultPage;
   alternateResults?: PostAlternateResult[];
@@ -564,6 +589,67 @@ export interface PostInteractionLog {
   visitorEmail: string;
   enteredCode?: string;
   completedAt: number;
+}
+
+export interface MemberArchiveReward {
+  id: string;
+  interactionId: string;
+  userEmail: string;
+  title: string;
+  editionLabel: string;
+  awardedAt: number;
+  hasPng?: boolean;
+  hasPdf?: boolean;
+}
+
+export type PassportStampActivityType = 'post_interaction' | 'game' | 'manual';
+export type PassportStampAccessTier = 'all' | 'voyageur' | 'resident';
+export type PassportStampInkColor = 'navy' | 'burgundy' | 'forest' | 'gold' | 'sepia';
+
+export interface PassportStampDefinition {
+  id: string;
+  editionKey: string; // e.g. "2027-01"
+  monthLabel: string; // e.g. "Janvier 2027"
+  title: string; // e.g. "Le Coffre et la Clé"
+  imageUrl?: string; // custom uploaded data URL or HTTPS/local path
+  defaultImageKey?: 'janvier_coffre_cle' | 'fevrier_roue_moulin' | '';
+  inkColor: PassportStampInkColor;
+  activityType: PassportStampActivityType;
+  activityId: string; // e.g. "post-janvier-coffre"
+  activityLabel?: string; // human label shown in detail modal
+  activityShortCode?: string; // e.g. "COFFREJANVIER"
+  unlockCondition: string;
+  accessTier: PassportStampAccessTier;
+  publishDate: string; // YYYY-MM-DD
+  archiveRewardId?: string;
+  createdAt?: number;
+  updatedAt?: number;
+}
+
+export interface MemberPassportStampRecord {
+  userEmail: string;
+  stampId: string;
+  unlockedAt: number; // first real verified completion timestamp
+  source?: string;
+}
+
+export interface PassportStampCompletionLetter {
+  headline: string;
+  subtitle: string;
+  body: string;
+  stampTitle?: string;
+  signatureName?: string;
+  signatureTitle?: string;
+  signatureImageUrl?: string;
+}
+
+export interface PassportStampViewItem extends PassportStampDefinition {
+  unlocked: boolean;
+  unlockedAt?: number;
+  canAccessActivity: boolean;
+  isPublished: boolean;
+  completionLetter?: PassportStampCompletionLetter;
+  reward?: MemberArchiveReward | null;
 }
 
 // ======================================================

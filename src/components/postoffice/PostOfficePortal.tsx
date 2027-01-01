@@ -24,6 +24,7 @@ import {
   X,
   Sparkles,
   ShieldCheck,
+  FileText,
 } from 'lucide-react';
 import { PostInteraction, PostInteractionLog, PostOfficeSettings } from '../../types';
 import { PostInteractionPlayer } from './PostInteractionPlayer';
@@ -57,6 +58,7 @@ interface PostOfficePortalProps {
   settings: PostOfficeSettings;
   currentUserEmail: string;
   isSubscriber: boolean;
+  isResidentSubscriber?: boolean;
   activeInteraction: PostInteraction | null;
   onSelectInteraction: (interaction: PostInteraction | null) => void;
   onSaveInteraction: (interaction: PostInteraction) => void;
@@ -76,6 +78,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
   settings,
   currentUserEmail,
   isSubscriber,
+  isResidentSubscriber = false,
   activeInteraction,
   onSelectInteraction,
   onSaveInteraction,
@@ -184,6 +187,8 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
         return 'Mot secret';
       case 'postal_stamp':
         return 'Tampon postal';
+      case 'municipal_report':
+        return 'Rapport municipal';
       default:
         return 'Interaction';
     }
@@ -199,6 +204,8 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
         return <KeyRound className="w-4 h-4" />;
       case 'postal_stamp':
         return <Stamp className="w-4 h-4" />;
+      case 'municipal_report':
+        return <FileText className="w-4 h-4" />;
     }
   };
 
@@ -269,7 +276,10 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
   // ==========================================================
   if (activeInteraction) {
     const requiresSubscription = activeInteraction.accessType === 'subscribers';
-    const canAccess = !requiresSubscription || isSubscriber || isAdmin;
+    const requiresResident = requiresSubscription && activeInteraction.accessTier === 'resident';
+    const canAccess = requiresResident
+      ? isResidentSubscriber || isAdmin
+      : !requiresSubscription || isSubscriber || isAdmin;
 
     if (activeInteraction.isDraft && !isAdmin) {
       return (
@@ -340,7 +350,11 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                   className="px-3 sm:px-3.5 py-1.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] text-[#1E1B18] border border-[#D6CEC2] text-xs font-semibold rounded-lg cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
                 >
                   <Edit3 className="w-3.5 h-3.5 text-[#C83E4D] shrink-0" />
-                  <span>Modifier coffre & résultat</span>
+                  <span>
+                    {activeInteraction.interactionType === 'municipal_report'
+                      ? 'Modifier / Signature du maire'
+                      : 'Modifier coffre & résultat'}
+                  </span>
                 </button>
               )}
               {onSwitchToMailClub && (
@@ -386,32 +400,50 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
               </div>
               <div className="space-y-2">
                 <p className="text-xs font-semibold text-[#C83E4D]">
-                  Réservé aux membres · {activeInteraction.monthLabel}
+                  {requiresResident ? 'Réservé aux membres Résidents' : 'Réservé aux membres'} ·{' '}
+                  {activeInteraction.monthLabel}
                 </p>
                 <h2 className="font-editorial text-2xl font-semibold text-[#1E1B18]">
                   {activeInteraction.title}
                 </h2>
                 <p className="text-sm text-[#5C534A] leading-relaxed">
-                  Ce guichet postal est réservé aux abonnés du Mail Club. Connecte-toi avec ton compte ou rejoins le Club sur Patreon.
+                  {requiresResident
+                    ? !currentUserEmail
+                      ? 'Pour participer à cette enquête et conserver vos découvertes, vous devez être connecté à votre compte Résident.'
+                      : 'Cette enquête est réservée aux membres Résidents du Club Sticky.'
+                    : 'Ce guichet postal est réservé aux abonnés du Mail Club. Connecte-toi avec ton compte ou rejoins le Club.'}
                 </p>
               </div>
               <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
-                <button
-                  type="button"
-                  onClick={onOpenLoginModal}
-                  className="px-5 py-2.5 bg-[#1E1B18] text-white text-xs font-semibold rounded-xl cursor-pointer"
-                >
-                  Me connecter
-                </button>
-                <a
-                  href="https://www.patreon.com/c/Stickyandkawaii62"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-5 py-2.5 bg-[#C83E4D] text-white text-xs font-semibold rounded-xl inline-flex items-center justify-center gap-1.5"
-                >
-                  <span>Rejoindre le Mail Club</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
+                {!currentUserEmail && (
+                  <button
+                    type="button"
+                    onClick={onOpenLoginModal}
+                    className="px-5 py-2.5 bg-[#21463A] hover:bg-[#19362C] text-white text-xs font-semibold rounded-xl cursor-pointer transition-colors"
+                  >
+                    Me connecter
+                  </button>
+                )}
+                {(!requiresResident || Boolean(currentUserEmail)) &&
+                  (onSwitchToMailClub ? (
+                    <button
+                      type="button"
+                      onClick={onSwitchToMailClub}
+                      className="px-5 py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs font-semibold rounded-xl inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <span>Découvrir le Mail Club</span>
+                    </button>
+                  ) : (
+                    <a
+                      href="https://www.patreon.com/c/Stickyandkawaii62"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-5 py-2.5 bg-[#C83E4D] text-white text-xs font-semibold rounded-xl inline-flex items-center justify-center gap-1.5"
+                    >
+                      <span>Rejoindre le Mail Club</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  ))}
               </div>
             </div>
           ) : (
@@ -420,6 +452,9 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
               onUnlockSuccess={(code) => onRecordUnlock(activeInteraction, code)}
               onBack={() => onSelectInteraction(null)}
               backLabel="Tous les courriers"
+              isAdmin={isAdmin}
+              currentUserEmail={currentUserEmail}
+              onOpenLoginModal={onOpenLoginModal}
               onEditInteraction={
                 isAdmin
                   ? () => {
@@ -872,6 +907,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                   <option value="envelope_reveal">Enveloppes cachetées</option>
                   <option value="secret_letter">Mots secrets</option>
                   <option value="postal_stamp">Tampons postaux</option>
+                  <option value="municipal_report">Rapports municipaux</option>
                 </select>
               </div>
             </div>
@@ -909,6 +945,15 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                   {visibleInteractions.map((item) => {
                     const itemLogsCount = logs.filter((l) => l.interactionId === item.id).length;
+                    const cleanEmail = (currentUserEmail || '').trim().toLowerCase();
+                    const completedByUser = Boolean(
+                      cleanEmail &&
+                        logs.some(
+                          (l) =>
+                            l.interactionId === item.id &&
+                            (l.visitorEmail || '').trim().toLowerCase() === cleanEmail
+                        )
+                    );
                     return (
                       <article
                         key={item.id}
@@ -956,12 +1001,27 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                               </p>
                             </div>
 
-                            <div className="text-xs text-[#6E655B] flex items-center gap-2 font-postal-mono">
-                              <span>{item.accessType === 'subscribers' ? 'Abonnés' : 'Public'}</span>
+                            <div className="text-xs text-[#6E655B] flex flex-wrap items-center gap-2 font-postal-mono">
+                              <span>
+                                {item.accessType === 'subscribers'
+                                  ? item.accessTier === 'resident'
+                                    ? 'Résidents'
+                                    : 'Abonnés'
+                                  : 'Public'}
+                              </span>
                               <span aria-hidden="true">·</span>
                               <span>{item.isDraft ? 'Brouillon' : 'Publiée'}</span>
                               <span aria-hidden="true">·</span>
                               <span>{itemLogsCount} ouv.</span>
+                              {completedByUser && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="text-[#047857] font-semibold inline-flex items-center gap-1">
+                                    <Check className="w-3 h-3" />
+                                    <span>Validée</span>
+                                  </span>
+                                </>
+                              )}
                             </div>
                           </div>
 
