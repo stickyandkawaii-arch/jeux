@@ -1957,6 +1957,50 @@ export const CustomerAccountView: React.FC<
   const isAdminAccount = isAdminEmail(loggedEmail);
   const [accountPreviewMode, setAccountPreviewMode] = useState<AccountPreviewMode>('actual');
   const [accountTab, setAccountTab] = useState<'orders' | 'mailclub' | 'profile'>('orders');
+  const [previewSubOverrides, setPreviewSubOverrides] = useState<Record<string, Partial<ShopSubscription>>>({});
+  const [formulaPanelSubId, setFormulaPanelSubId] = useState<string | null>(null);
+  const [selectedTargetFormulaId, setSelectedTargetFormulaId] = useState<string>('');
+  const [formulaChangeAcknowledged, setFormulaChangeAcknowledged] = useState<boolean>(false);
+  const [pausePanelSubId, setPausePanelSubId] = useState<string | null>(null);
+  const [selectedPauseMonths, setSelectedPauseMonths] = useState<number>(1);
+  const [manageSubId, setManageSubId] = useState<string | null>(null);
+  const [mailClubFormulas, setMailClubFormulas] = useState<
+    { id: string; name: string; baseAmountCents: number; priceLabel: string }[]
+  >([
+    { id: 'formule-lettre', name: 'Voyageur', baseAmountCents: 1200, priceLabel: '12 € / mois' },
+    { id: 'formule-mousquetaires', name: 'Résident', baseAmountCents: 1600, priceLabel: '16 € / mois' },
+  ]);
+
+  useEffect(() => {
+    let active = true;
+    const parseFormulas = (raw: any[]) =>
+      raw
+        .map((f: any) => {
+          const id = String(f?.id || '').trim();
+          const name = String(f?.name || '').trim();
+          const priceLabel = String(f?.priceLabel || '').trim();
+          const m = /(\d+(?:[.,]\d{1,2})?)/.exec(priceLabel);
+          const euros = m ? Number(m[1].replace(',', '.')) : 0;
+          const baseAmountCents = Number.isFinite(euros) && euros > 0 ? Math.round(euros * 100) : 0;
+          if (!id || !name || baseAmountCents <= 0) return null;
+          return { id, name, baseAmountCents, priceLabel };
+        })
+        .filter(Boolean) as { id: string; name: string; baseAmountCents: number; priceLabel: string }[];
+
+    fetch('/api/mail-club-settings')
+      .then((r) => r.json())
+      .then((d) => {
+        if (!active) return;
+        const raw = Array.isArray(d?.settings?.formulas) ? d.settings.formulas : [];
+        const parsed = parseFormulas(raw);
+        if (parsed.length > 0) setMailClubFormulas(parsed);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!loggedEmail || !auth.currentUser) {
@@ -2104,46 +2148,58 @@ export const CustomerAccountView: React.FC<
     if (accountPreviewMode === 'non_subscriber') return [];
 
     const isResident = accountPreviewMode === 'resident';
+    const previewKey = isResident ? 'resident' : 'voyageur';
+    const baseFormula =
+      mailClubFormulas.find((f) =>
+        isResident
+          ? f.id === 'formule-mousquetaires' || f.name.toLowerCase().includes('résident')
+          : f.id === 'formule-lettre' || f.name.toLowerCase().includes('voyageur')
+      ) ||
+      mailClubFormulas[isResident ? 1 : 0] ||
+      mailClubFormulas[0];
+
     const now = Date.now();
     const nextMonth = new Date(now);
     nextMonth.setMonth(nextMonth.getMonth() + 1);
     nextMonth.setDate(1);
     nextMonth.setHours(10, 0, 0, 0);
 
-    return [
-      {
-        id: isResident ? 'preview-sub-resident' : 'preview-sub-voyageur',
-        subscriptionNumber: isResident ? 'MC-APERCU-RES' : 'MC-APERCU-VOY',
-        formulaId: isResident ? 'resident' : 'voyageur',
-        formulaName: isResident ? 'Formule Résident' : 'Formule Voyageur',
-        amountCents: isResident ? 1600 : 1200,
-        currency: 'EUR',
-        interval: 'month',
-        planType: 'recurring_monthly',
-        startMonthLabel: 'Janvier 2027',
-        status: 'active',
-        customerEmail: loggedEmail || 'apercu@clubsticky.fr',
-        customer: {
-          fullName: isResident ? 'Membre Résident (test)' : 'Membre Voyageur (test)',
-          email: loggedEmail || 'apercu@clubsticky.fr',
-          addressLine1: '12 rue du Moulin',
-          postalCode: '59000',
-          city: 'Valbrume',
-          countryCode: 'FR',
-        },
-        cardBrand: 'VISA',
-        cardLast4: '4242',
-        isTest: true,
-        mandateAcceptedAt: now,
-        startedAt: now,
-        currentPeriodStartAt: now,
-        nextBillingAt: nextMonth.getTime(),
-        billingHistory: [],
-        createdAt: now,
-        updatedAt: now,
+    const baseSub: ShopSubscription = {
+      id: isResident ? 'preview-sub-resident' : 'preview-sub-voyageur',
+      subscriptionNumber: isResident ? 'MC-APERCU-RES' : 'MC-APERCU-VOY',
+      formulaId: baseFormula?.id || (isResident ? 'formule-mousquetaires' : 'formule-lettre'),
+      formulaName: baseFormula?.name || (isResident ? 'Résident' : 'Voyageur'),
+      amountCents: baseFormula?.baseAmountCents || (isResident ? 1600 : 1200),
+      baseAmountCents: baseFormula?.baseAmountCents || (isResident ? 1600 : 1200),
+      currency: 'EUR',
+      interval: 'month',
+      planType: 'recurring_monthly',
+      startMonthLabel: 'Janvier 2027',
+      status: 'active',
+      customerEmail: loggedEmail || 'apercu@clubsticky.fr',
+      customer: {
+        fullName: isResident ? 'Membre Résident (test)' : 'Membre Voyageur (test)',
+        email: loggedEmail || 'apercu@clubsticky.fr',
+        addressLine1: '12 rue du Moulin',
+        postalCode: '59000',
+        city: 'Valbrume',
+        countryCode: 'FR',
       },
-    ];
-  }, [isAdminAccount, accountPreviewMode, mySubscriptions, loggedEmail]);
+      cardBrand: 'VISA',
+      cardLast4: '4242',
+      isTest: true,
+      mandateAcceptedAt: now,
+      startedAt: now,
+      currentPeriodStartAt: now,
+      nextBillingAt: nextMonth.getTime(),
+      billingHistory: [],
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    const override = previewSubOverrides[previewKey];
+    return [override ? { ...baseSub, ...override } : baseSub];
+  }, [isAdminAccount, accountPreviewMode, mySubscriptions, loggedEmail, mailClubFormulas, previewSubOverrides]);
 
   const [currentExclusive, setCurrentExclusive] = useState<MailClubMonthlyExclusive | null>(null);
   const [showExclusiveModal, setShowExclusiveModal] = useState(false);
@@ -2183,29 +2239,169 @@ export const CustomerAccountView: React.FC<
     [currentExclusive]
   );
 
-  const handlePauseResumeSubscription = async (sub: ShopSubscription) => {
-    if (!onSaveSubscription) return;
+  const showTimedNotice = (msg: string, ms = 4500) => {
+    setSavedNotice(msg);
+    setTimeout(() => setSavedNotice(null), ms);
+  };
+
+  const applyPreviewSubscriptionPatch = (sub: ShopSubscription, patch: Partial<ShopSubscription>) => {
+    const key = sub.id.includes('resident') ? 'resident' : 'voyageur';
+    setPreviewSubOverrides((prev) => ({
+      ...prev,
+      [key]: { ...(prev[key] || {}), ...patch, updatedAt: Date.now() },
+    }));
+  };
+
+  const callSubscriptionSelfService = async (
+    sub: ShopSubscription,
+    payload: Record<string, any>
+  ): Promise<{ subscription: ShopSubscription; message: string } | null> => {
+    const token = await auth.currentUser?.getIdToken().catch(() => null);
+    if (!token) throw new Error('Reconnecte-toi pour modifier ton abonnement.');
+    const res = await fetch('/api/sumup/subscription/self-service', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ subscriptionId: sub.id, ...payload }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.success) {
+      throw new Error(data?.error || 'Impossible de mettre à jour ton abonnement.');
+    }
+    const updatedSub = data.subscription as ShopSubscription;
+    if (onSaveSubscription && updatedSub) {
+      await onSaveSubscription(updatedSub);
+    }
+    return { subscription: updatedSub, message: String(data.message || 'Abonnement mis à jour.') };
+  };
+
+  const addMonthsClient = (baseMs: number, months: number): number => {
+    const d = new Date(baseMs);
+    const day = d.getDate();
+    d.setMonth(d.getMonth() + months);
+    if (d.getDate() < day) d.setDate(0);
+    return d.getTime();
+  };
+
+  const handlePauseWithDuration = async (sub: ShopSubscription, months: number) => {
     setSubActionBusyId(sub.id);
     try {
       const now = Date.now();
-      const nextStatus = sub.status === 'paused' ? 'active' : 'paused';
-      const nextBilling =
-        nextStatus === 'active' && (!sub.nextBillingAt || sub.nextBillingAt <= now)
-          ? now + 30 * 24 * 60 * 60 * 1000
-          : sub.nextBillingAt;
-      await onSaveSubscription({
-        ...sub,
-        status: nextStatus,
-        pausedAt: nextStatus === 'paused' ? now : undefined,
-        nextBillingAt: nextBilling,
-        updatedAt: now,
+      if (sub.id.startsWith('preview-sub-')) {
+        const baseStart = sub.nextBillingAt && sub.nextBillingAt > now ? sub.nextBillingAt : now;
+        const pausedUntil = months > 0 ? addMonthsClient(baseStart, months) : undefined;
+        applyPreviewSubscriptionPatch(sub, {
+          status: 'paused',
+          pausedAt: now,
+          pauseMonths: months > 0 ? months : undefined,
+          pausedUntil,
+        });
+        setPausePanelSubId(null);
+        showTimedNotice(
+          months > 0 && pausedUntil
+            ? `(Aperçu) Abonnement mis en pause ${months} mois — reprise prévue le ${new Date(pausedUntil).toLocaleDateString('fr-FR')}.`
+            : '(Aperçu) Abonnement mis en pause (reprise manuelle uniquement).'
+        );
+        return;
+      }
+      const result = await callSubscriptionSelfService(sub, { action: 'set_pause', months });
+      setPausePanelSubId(null);
+      if (result) showTimedNotice(result.message);
+    } catch (err: any) {
+      showTimedNotice(err?.message || 'Erreur lors de la mise en pause.');
+    } finally {
+      setSubActionBusyId(null);
+    }
+  };
+
+  const handleResumeSubscription = async (sub: ShopSubscription) => {
+    setSubActionBusyId(sub.id);
+    try {
+      const now = Date.now();
+      if (sub.id.startsWith('preview-sub-')) {
+        applyPreviewSubscriptionPatch(sub, {
+          status: 'active',
+          pausedAt: undefined,
+          pauseMonths: undefined,
+          pausedUntil: undefined,
+        });
+        setPausePanelSubId(null);
+        showTimedNotice('(Aperçu) Abonnement repris avec succès !');
+        return;
+      }
+      const result = await callSubscriptionSelfService(sub, { action: 'resume' });
+      setPausePanelSubId(null);
+      if (result) showTimedNotice(result.message);
+    } catch (err: any) {
+      showTimedNotice(err?.message || 'Erreur lors de la reprise.');
+    } finally {
+      setSubActionBusyId(null);
+    }
+  };
+
+  const handleConfirmFormulaChange = async (sub: ShopSubscription) => {
+    if (!selectedTargetFormulaId || !formulaChangeAcknowledged) return;
+    const targetFormula = mailClubFormulas.find((f) => f.id === selectedTargetFormulaId);
+    if (!targetFormula) return;
+    setSubActionBusyId(sub.id);
+    try {
+      const now = Date.now();
+      const effectiveAt =
+        sub.nextBillingAt && sub.nextBillingAt > now
+          ? sub.nextBillingAt
+          : addMonthsClient(new Date(new Date(now).setDate(1)).getTime(), 1);
+      if (sub.id.startsWith('preview-sub-')) {
+        const shippingCents = Number(sub.shippingCents || 0);
+        applyPreviewSubscriptionPatch(sub, {
+          pendingFormulaId: targetFormula.id,
+          pendingFormulaName: targetFormula.name,
+          pendingBaseAmountCents: targetFormula.baseAmountCents,
+          pendingAmountCents: targetFormula.baseAmountCents + shippingCents,
+          pendingFormulaEffectiveAt: effectiveAt,
+          pendingFormulaRequestedAt: now,
+        });
+        setFormulaPanelSubId(null);
+        setFormulaChangeAcknowledged(false);
+        showTimedNotice(
+          `(Aperçu) Changement vers ${targetFormula.name} programmé pour le ${new Date(effectiveAt).toLocaleDateString('fr-FR')}.`
+        );
+        return;
+      }
+      const result = await callSubscriptionSelfService(sub, {
+        action: 'change_formula',
+        targetFormulaId: targetFormula.id,
       });
-      setSavedNotice(
-        nextStatus === 'paused'
-          ? `Ton abonnement ${sub.subscriptionNumber} est mis en pause.`
-          : `Ton abonnement ${sub.subscriptionNumber} est de nouveau actif !`
-      );
-      setTimeout(() => setSavedNotice(null), 3500);
+      setFormulaPanelSubId(null);
+      setFormulaChangeAcknowledged(false);
+      if (result) showTimedNotice(result.message);
+    } catch (err: any) {
+      showTimedNotice(err?.message || 'Erreur lors du changement de formule.');
+    } finally {
+      setSubActionBusyId(null);
+    }
+  };
+
+  const handleCancelPendingFormulaChange = async (sub: ShopSubscription) => {
+    setSubActionBusyId(sub.id);
+    try {
+      if (sub.id.startsWith('preview-sub-')) {
+        applyPreviewSubscriptionPatch(sub, {
+          pendingFormulaId: undefined,
+          pendingFormulaName: undefined,
+          pendingBaseAmountCents: undefined,
+          pendingAmountCents: undefined,
+          pendingFormulaEffectiveAt: undefined,
+          pendingFormulaRequestedAt: undefined,
+        });
+        showTimedNotice('(Aperçu) Changement de formule annulé.');
+        return;
+      }
+      const result = await callSubscriptionSelfService(sub, { action: 'cancel_formula_change' });
+      if (result) showTimedNotice(result.message);
+    } catch (err: any) {
+      showTimedNotice(err?.message || 'Impossible d’annuler le changement de formule.');
     } finally {
       setSubActionBusyId(null);
     }
@@ -2213,23 +2409,30 @@ export const CustomerAccountView: React.FC<
 
   const handleSaveSubscriptionAddress = async (e: React.FormEvent, sub: ShopSubscription) => {
     e.preventDefault();
-    if (!onSaveSubscription) return;
     setSubActionBusyId(sub.id);
     try {
-      await onSaveSubscription({
-        ...sub,
-        customer: {
-          ...sub.customer,
-          addressLine1: subAddrDraft.addressLine1.trim(),
-          postalCode: subAddrDraft.postalCode.trim(),
-          city: subAddrDraft.city.trim(),
-          countryCode: subAddrDraft.countryCode,
-        },
-        updatedAt: Date.now(),
+      const nextAddr = {
+        addressLine1: subAddrDraft.addressLine1.trim(),
+        postalCode: subAddrDraft.postalCode.trim(),
+        city: subAddrDraft.city.trim(),
+        countryCode: subAddrDraft.countryCode,
+      };
+      if (sub.id.startsWith('preview-sub-')) {
+        applyPreviewSubscriptionPatch(sub, {
+          customer: { ...sub.customer, ...nextAddr },
+        });
+        setEditingSubAddressId(null);
+        showTimedNotice('(Aperçu) Adresse de livraison mise à jour.');
+        return;
+      }
+      const result = await callSubscriptionSelfService(sub, {
+        action: 'update_address',
+        ...nextAddr,
       });
       setEditingSubAddressId(null);
-      setSavedNotice('Adresse de livraison du Mail Club mise à jour !');
-      setTimeout(() => setSavedNotice(null), 3500);
+      if (result) showTimedNotice(result.message);
+    } catch (err: any) {
+      showTimedNotice(err?.message || 'Erreur lors de la mise à jour de l’adresse.');
     } finally {
       setSubActionBusyId(null);
     }
@@ -2241,6 +2444,21 @@ export const CustomerAccountView: React.FC<
   ) => {
     setSubActionBusyId(sub.id);
     try {
+      if (sub.id.startsWith('preview-sub-')) {
+        const now = Date.now();
+        applyPreviewSubscriptionPatch(sub, {
+          status: cancelMode === 'immediate' ? 'cancelled' : sub.status,
+          cancelAtPeriodEnd: cancelMode === 'period_end',
+          cancelledAt: cancelMode === 'immediate' ? now : undefined,
+        });
+        setConfirmCancelSub(null);
+        showTimedNotice(
+          cancelMode === 'immediate'
+            ? '(Aperçu) Abonnement résilié immédiatement.'
+            : '(Aperçu) Résiliation programmée à la fin du mois en cours.'
+        );
+        return;
+      }
       const res = await fetch('/api/sumup/subscription/cancel', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -2284,12 +2502,11 @@ export const CustomerAccountView: React.FC<
       }
 
       setConfirmCancelSub(null);
-      setSavedNotice(
+      showTimedNotice(
         cancelMode === 'immediate'
           ? `Ton abonnement ${sub.subscriptionNumber} est résilié immédiatement.`
           : `Résiliation confirmée : aucun prochain prélèvement ne sera effectué après la fin du mois en cours.`
       );
-      setTimeout(() => setSavedNotice(null), 4500);
     } catch (err: any) {
       setSavedNotice(err?.message || 'Erreur lors de la résiliation.');
     } finally {
@@ -3279,14 +3496,14 @@ export const CustomerAccountView: React.FC<
                       : sub.status === 'cancelled'
                       ? 'Résilié'
                       : 'En cours';
-                  const statusClass =
+                  const statusTextColor =
                     sub.status === 'active'
-                      ? 'bg-emerald-50 text-[#21463A] border-emerald-200'
+                      ? 'text-[#21463A]'
                       : sub.status === 'paused'
-                      ? 'bg-amber-50 text-amber-900 border-amber-200'
+                      ? 'text-[#9A5B13]'
                       : sub.status === 'past_due'
-                      ? 'bg-rose-50 text-[#C83E4D] border-rose-200'
-                      : 'bg-stone-100 text-[#7D746A] border-stone-200';
+                      ? 'text-[#B82E3D]'
+                      : 'text-[#7D746A]';
                   const isEditingAddr = editingSubAddressId === sub.id;
                   const isHistoryOpen = expandedSubHistoryId === sub.id;
                   const isBusySub = subActionBusyId === sub.id;
@@ -3302,220 +3519,621 @@ export const CustomerAccountView: React.FC<
                   const resolvedSettings = shopSettings || DEFAULT_SHOP_SETTINGS;
                   const subInvoices = getSubscriptionPaidInvoices(sub, resolvedSettings);
                   const latestSubInvoice = subInvoices[0]?.invoice || null;
+                  const isManageOpen = manageSubId === sub.id;
+                  const paymentSummary = isGiftedSub
+                    ? 'Offert par l’atelier'
+                    : isCashSub
+                    ? 'Règlement en espèces'
+                    : sub.paymentProvider === 'paypal'
+                    ? `PayPal${sub.paypalPayerEmail ? ` (${sub.paypalPayerEmail})` : ''}`
+                    : sub.cardLast4
+                    ? `Carte •••• ${sub.cardLast4}`
+                    : 'Carte sécurisée SumUp';
+                  const scheduleSummary = isGiftedSub
+                    ? isOneTimePack && sub.endMonthLabel
+                      ? `Offert jusqu’à fin ${sub.endMonthLabel}`
+                      : 'Offert · Sans prélèvement'
+                    : isCashSub
+                    ? isOneTimePack && sub.endMonthLabel
+                      ? `Valable jusqu’à fin ${sub.endMonthLabel}`
+                      : 'Suivi en espèces'
+                    : isOneTimePack
+                    ? 'Achat ponctuel'
+                    : sub.status === 'cancelled'
+                    ? `Résilié le ${
+                        sub.cancelledAt ? new Date(sub.cancelledAt).toLocaleDateString('fr-FR') : '—'
+                      }`
+                    : sub.status === 'paused'
+                    ? sub.pausedUntil
+                      ? `En pause jusqu’au ${new Date(sub.pausedUntil).toLocaleDateString('fr-FR')}`
+                      : 'En pause (reprise manuelle)'
+                    : sub.nextBillingAt
+                    ? new Date(sub.nextBillingAt).toLocaleDateString('fr-FR')
+                    : '—';
 
                   return (
                     <div
                       key={sub.id}
-                      className="p-4 sm:p-5 rounded-2xl bg-[#FAF7F2] border border-[#D4E0DC] space-y-3"
+                      className="rounded-2xl bg-[#FAF7F2]/80 border border-[#E5DDD0] p-4 sm:p-5 space-y-3.5"
                     >
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-postal-mono text-xs font-bold text-[#1E1B18]">
+                      {/* En-tête épuré sans empilement de pastilles */}
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-[#7D746A]">
+                          <p className="min-w-0 truncate">
+                            <span className="font-postal-mono font-semibold text-[#5C534A]">
                               {sub.subscriptionNumber}
                             </span>
-                            <span
-                              className={`px-2.5 py-0.5 rounded-lg border text-[11px] font-bold ${statusClass}`}
-                            >
-                              {statusLabel}
-                            </span>
-                            <span className="px-2.5 py-0.5 rounded-lg border border-[#D4E0DC] bg-white text-[#21463A] text-[11px] font-bold">
-                              {isPreviewSub
-                                ? 'Abonnement simulé (aperçu test)'
-                                : getSubscriptionPlanBadgeLabel(sub.planType, sub.durationMonths, {
-                                    isGifted: sub.isGifted,
-                                    paymentProvider: sub.paymentProvider,
-                                  })}
-                            </span>
                             {sub.startMonthLabel && (
-                              <span className="px-2.5 py-0.5 rounded-lg border border-[#E5DDD0] bg-white text-[#1E1B18] text-[11px] font-semibold">
+                              <>
+                                {' · '}
                                 {(sub.durationMonths || 1) > 1 && sub.endMonthLabel
-                                  ? `Plis : ${sub.startMonthLabel} → ${sub.endMonthLabel}`
+                                  ? `${sub.startMonthLabel} → ${sub.endMonthLabel}`
                                   : `1er envoi : ${sub.startMonthLabel}`}
-                              </span>
+                              </>
                             )}
-                            {sub.cancelAtPeriodEnd && sub.status !== 'cancelled' && (
-                              <span className="px-2.5 py-0.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-900 text-[11px] font-bold">
-                                Résiliation programmée fin de période
-                              </span>
-                            )}
-                          </div>
-                          <p className="font-editorial text-lg font-bold text-[#21463A]">
-                            {replaceVisiteurWithVoyageur(sub.formulaName)}{' '}
-                            <span className="text-[#B82E3D] tabular-nums">
-                              {isGiftedSub
-                                ? '· Offert'
-                                : `· ${formatPriceCents(sub.amountCents, sub.currency || 'EUR')}${
-                                    isOneTimePack ? '' : ' / mois'
-                                  }`}
-                            </span>
+                            {isPreviewSub && ' · Aperçu test'}
                           </p>
-                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#5C534A]">
-                            <span className="inline-flex items-center gap-1">
-                              <CreditCard className="w-3.5 h-3.5 text-[#21463A]" />
-                              {isGiftedSub
-                                ? 'Offert par l’atelier (aucun prélèvement)'
-                                : isCashSub
-                                ? 'Règlement en espèces (sans CB)'
-                                : sub.paymentProvider === 'paypal'
-                                ? `PayPal${sub.paypalPayerEmail ? ` (${sub.paypalPayerEmail})` : ''}`
-                                : sub.cardLast4
-                                ? `Carte •••• ${sub.cardLast4}`
-                                : 'Carte sécurisée SumUp'}
-                            </span>
-                            <span className="inline-flex items-center gap-1">
-                              <Calendar className="w-3.5 h-3.5 text-[#21463A]" />
-                              {isGiftedSub
-                                ? isOneTimePack && sub.endMonthLabel
-                                  ? `Offert jusqu’à fin ${sub.endMonthLabel}`
-                                  : 'Abonnement offert · Aucun renouvellement bancaire'
-                                : isCashSub
-                                ? isOneTimePack && sub.endMonthLabel
-                                  ? `Valable jusqu’à fin ${sub.endMonthLabel}`
-                                  : 'Suivi mensuel en espèces · Aucun prélèvement automatique'
-                                : isOneTimePack
-                                ? 'Achat ponctuel · Aucun renouvellement automatique'
-                                : sub.status === 'cancelled'
-                                ? `Résilié le ${
-                                    sub.cancelledAt
-                                      ? new Date(sub.cancelledAt).toLocaleDateString('fr-FR')
-                                      : '—'
-                                  }`
-                                : `Prochain prélèvement : ${
-                                    sub.nextBillingAt
-                                      ? new Date(sub.nextBillingAt).toLocaleDateString('fr-FR')
-                                      : '—'
-                                  }`}
-                            </span>
-                          </div>
-                          <p className="text-xs text-[#5C534A] inline-flex items-center gap-1">
-                            <MapPin className="w-3.5 h-3.5 text-[#B82E3D] shrink-0" />
-                            <span>
-                              Envoi postal : {sub.customer.addressLine1}, {sub.customer.postalCode}{' '}
-                              {sub.customer.city} ({sub.customer.countryCode})
-                            </span>
+                          <span className={`shrink-0 font-bold whitespace-nowrap ${statusTextColor}`}>
+                            {statusLabel}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                          <h3 className="font-editorial text-lg sm:text-xl font-bold text-[#21463A] leading-snug">
+                            {replaceVisiteurWithVoyageur(sub.formulaName)}
+                          </h3>
+                          <span className="text-sm font-bold text-[#B82E3D] tabular-nums whitespace-nowrap">
+                            {isGiftedSub
+                              ? 'Offert'
+                              : `${formatPriceCents(sub.amountCents, sub.currency || 'EUR')}${
+                                  isOneTimePack ? '' : ' / mois'
+                                }`}
+                          </span>
+                        </div>
+
+                        {sub.cancelAtPeriodEnd && sub.status !== 'cancelled' && (
+                          <p className="text-[11px] font-semibold text-[#9A5B13]">
+                            Résiliation programmée à la fin de la période en cours
                           </p>
-                          {sub.valbrumeAddress && (
-                            <div className="mt-2 inline-flex flex-wrap items-center gap-2 rounded-xl border border-[#C6DAD2] bg-[#F4F9F6] px-3 py-2">
-                              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1E5643]">
-                                <Home className="w-3.5 h-3.5 text-[#2E7D5B] shrink-0" />
-                                <span>Mon adresse à Valbrume : {sub.valbrumeAddress}</span>
-                              </span>
+                        )}
+                      </div>
+
+                      {/* Infos essentielles en lignes légères */}
+                      <dl className="pt-3 border-t border-[#EAE2D3] space-y-1.5 text-xs">
+                        <div className="flex items-baseline justify-between gap-4">
+                          <dt className="text-[#7D746A] shrink-0">
+                            {sub.status === 'paused' || sub.status === 'cancelled' || isOneTimePack
+                              ? 'Échéance'
+                              : 'Prochain prélèvement'}
+                          </dt>
+                          <dd className="text-[#1E1B18] font-medium text-right tabular-nums">
+                            {scheduleSummary}
+                          </dd>
+                        </div>
+                        <div className="flex items-baseline justify-between gap-4">
+                          <dt className="text-[#7D746A] shrink-0">Paiement</dt>
+                          <dd className="text-[#1E1B18] font-medium text-right truncate">
+                            {paymentSummary}
+                          </dd>
+                        </div>
+                        <div className="flex items-baseline justify-between gap-4">
+                          <dt className="text-[#7D746A] shrink-0">Livraison</dt>
+                          <dd className="text-[#1E1B18] font-medium text-right [overflow-wrap:anywhere]">
+                            {sub.customer.addressLine1}, {sub.customer.postalCode} {sub.customer.city} ({sub.customer.countryCode})
+                          </dd>
+                        </div>
+                        {sub.valbrumeAddress && (
+                          <div className="flex items-baseline justify-between gap-4 pt-1">
+                            <dt className="text-[#1E5643] font-semibold shrink-0">Adresse Valbrume</dt>
+                            <dd className="text-right flex items-center justify-end gap-2 flex-wrap">
+                              <span className="text-[#1E5643] font-semibold">{sub.valbrumeAddress}</span>
                               <button
                                 type="button"
                                 onClick={() => navigateToPath('/valbrume?maison=1')}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#2E7D5B] hover:bg-[#236347] text-white text-[11px] font-bold cursor-pointer transition-colors"
+                                className="text-[#2E7D5B] font-bold hover:underline cursor-pointer whitespace-nowrap"
                               >
-                                <span>Voir sur le plan</span>
-                                <ArrowRight className="w-3 h-3" />
+                                Voir sur le plan →
                               </button>
-                            </div>
+                            </dd>
+                          </div>
+                        )}
+                      </dl>
+
+                      {/* Pied de carte sobre : factures/historique à gauche, action principale à droite */}
+                      <div className="pt-3 border-t border-[#EAE2D3] flex flex-wrap items-center justify-between gap-2.5">
+                        <div className="flex items-center gap-3 text-xs">
+                          <button
+                            type="button"
+                            onClick={() => setExpandedSubHistoryId(isHistoryOpen ? null : sub.id)}
+                            className="text-[#5C534A] hover:text-[#21463A] font-semibold cursor-pointer underline-offset-4 hover:underline whitespace-nowrap"
+                          >
+                            Prélèvements ({(sub.billingHistory || []).length})
+                          </button>
+                          {latestSubInvoice && (
+                            <>
+                              <span className="text-[#D1C7B8]" aria-hidden="true">·</span>
+                              <button
+                                type="button"
+                                onClick={() => setActiveSubInvoice(latestSubInvoice)}
+                                className="text-[#21463A] hover:text-[#B82E3D] font-bold cursor-pointer underline-offset-4 hover:underline whitespace-nowrap"
+                              >
+                                Ma facture
+                              </button>
+                            </>
                           )}
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2">
-                          {latestSubInvoice && (
-                            <button
-                              type="button"
-                              onClick={() => setActiveSubInvoice(latestSubInvoice)}
-                              className="px-3 py-1.5 rounded-xl bg-[#EEF6F3] hover:bg-[#DFECE8] border border-[#C6DAD2] text-xs font-bold text-[#21463A] cursor-pointer inline-flex items-center gap-1"
-                            >
-                              <FileText className="w-3.5 h-3.5" />
-                              <span>Ma facture</span>
-                            </button>
-                          )}
-
-                          {!isPreviewSub && sub.status !== 'cancelled' && (
-                            <>
+                        {sub.status !== 'cancelled' && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            {sub.status === 'paused' && !isOneTimePack && !isManualNoCard && (
                               <button
                                 type="button"
+                                disabled={isBusySub}
+                                onClick={() => handleResumeSubscription(sub)}
+                                className="px-3.5 py-2 rounded-xl bg-[#21463A] hover:bg-[#19362C] text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+                              >
+                                <PlayCircle className="w-3.5 h-3.5" />
+                                <span>Reprendre</span>
+                              </button>
+                            )}
+                            {sub.status === 'past_due' && !isOneTimePack && !isManualNoCard && (
+                              <button
+                                type="button"
+                                disabled={isBusySub}
                                 onClick={() => {
-                                  if (isEditingAddr) {
-                                    setEditingSubAddressId(null);
+                                  setFormulaPanelSubId(null);
+                                  setPausePanelSubId(null);
+                                  setEditingSubAddressId(null);
+                                  setConfirmCancelSub(null);
+                                  if (isPreviewSub) {
+                                    showTimedNotice('(Aperçu) Le module sécurisé SumUp s’ouvre ici pour changer la carte bancaire.');
                                   } else {
-                                    setSubAddrDraft({
-                                      addressLine1: sub.customer.addressLine1 || '',
-                                      postalCode: sub.customer.postalCode || '',
-                                      city: sub.customer.city || '',
-                                      countryCode: sub.customer.countryCode || 'FR',
-                                    });
-                                    setEditingSubAddressId(sub.id);
+                                    handleOpenUpdatePaymentMethod(sub);
                                   }
                                 }}
-                                className="px-3 py-1.5 rounded-xl bg-white border border-[#D6CEC2] text-xs font-semibold text-[#1E1B18] cursor-pointer"
+                                className="px-3.5 py-2 rounded-xl bg-[#B82E3D] hover:bg-[#9C2331] text-white text-xs font-bold cursor-pointer whitespace-nowrap"
                               >
-                                Modifier l’adresse
+                                Mettre à jour la carte
                               </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (isManageOpen) {
+                                  setManageSubId(null);
+                                  setEditingSubAddressId(null);
+                                  setFormulaPanelSubId(null);
+                                  setPausePanelSubId(null);
+                                  setConfirmCancelSub(null);
+                                  setUpdatingPaymentSubId(null);
+                                } else {
+                                  setManageSubId(sub.id);
+                                }
+                              }}
+                              className={`px-3.5 py-2 rounded-xl border text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                                isManageOpen
+                                  ? 'bg-[#21463A] text-white border-[#21463A]'
+                                  : 'bg-white hover:bg-[#EEF6F3] text-[#21463A] border-[#D4E0DC]'
+                              }`}
+                            >
+                              <span>{isManageOpen ? 'Fermer la gestion' : 'Gérer l’abonnement'}</span>
+                              <ChevronRight
+                                className={`w-3.5 h-3.5 transition-transform ${
+                                  isManageOpen ? 'rotate-90' : ''
+                                }`}
+                              />
+                            </button>
+                          </div>
+                        )}
+                      </div>
 
-                              {!isOneTimePack && !isManualNoCard && (
-                                <>
+                      {/* Menu de gestion regroupé et aéré (s'ouvre uniquement à la demande) */}
+                      {isManageOpen && sub.status !== 'cancelled' && (
+                        <div className="rounded-xl bg-white border border-[#E5DDD0] divide-y divide-[#F0E9DC] text-xs">
+                          <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="font-semibold text-[#1E1B18]">Adresse postale</p>
+                              <p className="text-[11px] text-[#7D746A] truncate">
+                                {sub.customer.addressLine1}, {sub.customer.postalCode} {sub.customer.city}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFormulaPanelSubId(null);
+                                setPausePanelSubId(null);
+                                setConfirmCancelSub(null);
+                                setUpdatingPaymentSubId(null);
+                                if (isEditingAddr) {
+                                  setEditingSubAddressId(null);
+                                } else {
+                                  setSubAddrDraft({
+                                    addressLine1: sub.customer.addressLine1 || '',
+                                    postalCode: sub.customer.postalCode || '',
+                                    city: sub.customer.city || '',
+                                    countryCode: sub.customer.countryCode || 'FR',
+                                  });
+                                  setEditingSubAddressId(sub.id);
+                                }
+                              }}
+                              className="font-bold text-[#21463A] hover:underline cursor-pointer shrink-0 whitespace-nowrap"
+                            >
+                              {isEditingAddr ? 'Fermer' : 'Modifier'}
+                            </button>
+                          </div>
+
+                          {!isOneTimePack && !isManualNoCard && (
+                            <>
+                              <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                                <div className="min-w-0">
+                                  <p className="font-semibold text-[#1E1B18]">Mode de paiement</p>
+                                  <p className="text-[11px] text-[#7D746A] truncate">{paymentSummary}</p>
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={isBusySub}
+                                  onClick={() => {
+                                    setFormulaPanelSubId(null);
+                                    setPausePanelSubId(null);
+                                    setEditingSubAddressId(null);
+                                    setConfirmCancelSub(null);
+                                    if (updatingPaymentSubId === sub.id) {
+                                      setUpdatingPaymentSubId(null);
+                                    } else if (isPreviewSub) {
+                                      showTimedNotice(
+                                        '(Aperçu) Le module sécurisé SumUp s’ouvre ici pour changer la carte bancaire.'
+                                      );
+                                    } else {
+                                      handleOpenUpdatePaymentMethod(sub);
+                                    }
+                                  }}
+                                  className="font-bold text-[#21463A] hover:underline cursor-pointer shrink-0 whitespace-nowrap"
+                                >
+                                  {updatingPaymentSubId === sub.id ? 'Fermer' : 'Modifier'}
+                                </button>
+                              </div>
+
+                              <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                                <div className="min-w-0">
+                                  <p className="font-semibold text-[#1E1B18]">Formule</p>
+                                  <p className="text-[11px] text-[#7D746A] truncate">
+                                    {replaceVisiteurWithVoyageur(sub.formulaName)} · effet au mois suivant si modifié
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={isBusySub}
+                                  onClick={() => {
+                                    setEditingSubAddressId(null);
+                                    setPausePanelSubId(null);
+                                    setConfirmCancelSub(null);
+                                    setUpdatingPaymentSubId(null);
+                                    if (formulaPanelSubId === sub.id) {
+                                      setFormulaPanelSubId(null);
+                                    } else {
+                                      const alt = mailClubFormulas.find(
+                                        (f) =>
+                                          f.id !== sub.formulaId &&
+                                          f.name.toLowerCase() !== String(sub.formulaName || '').toLowerCase()
+                                      );
+                                      setSelectedTargetFormulaId(sub.pendingFormulaId || alt?.id || '');
+                                      setFormulaChangeAcknowledged(false);
+                                      setFormulaPanelSubId(sub.id);
+                                    }
+                                  }}
+                                  className="font-bold text-[#21463A] hover:underline cursor-pointer shrink-0 whitespace-nowrap"
+                                >
+                                  {formulaPanelSubId === sub.id ? 'Fermer' : 'Changer'}
+                                </button>
+                              </div>
+
+                              <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                                <div className="min-w-0">
+                                  <p className="font-semibold text-[#1E1B18]">Pause temporaire</p>
+                                  <p className="text-[11px] text-[#7D746A] truncate">
+                                    {sub.status === 'paused'
+                                      ? 'Actuellement en pause'
+                                      : '1 à 6 mois ou reprise manuelle'}
+                                  </p>
+                                </div>
+                                {sub.status === 'paused' ? (
                                   <button
                                     type="button"
                                     disabled={isBusySub}
-                                    onClick={() => handleOpenUpdatePaymentMethod(sub)}
-                                    className={`px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer inline-flex items-center gap-1 ${
-                                      sub.status === 'past_due'
-                                        ? 'bg-[#B82E3D] hover:bg-[#9C2331] text-white border-[#B82E3D]'
-                                        : 'bg-white hover:bg-[#EEF6F3] text-[#21463A] border-[#C6DAD2]'
-                                    }`}
+                                    onClick={() => handleResumeSubscription(sub)}
+                                    className="font-bold text-[#21463A] hover:underline cursor-pointer shrink-0 whitespace-nowrap"
                                   >
-                                    <CreditCard className="w-3.5 h-3.5" />
-                                    <span>
-                                      {updatingPaymentSubId === sub.id
-                                        ? 'Fermer mode de paiement'
-                                        : 'Modifier mon mode de paiement'}
-                                    </span>
+                                    Reprendre
                                   </button>
-
+                                ) : (
                                   <button
                                     type="button"
                                     disabled={isBusySub}
-                                    onClick={() => handlePauseResumeSubscription(sub)}
-                                    className="px-3 py-1.5 rounded-xl bg-white border border-[#D6CEC2] text-xs font-semibold text-[#1E1B18] cursor-pointer inline-flex items-center gap-1"
+                                    onClick={() => {
+                                      setEditingSubAddressId(null);
+                                      setFormulaPanelSubId(null);
+                                      setConfirmCancelSub(null);
+                                      setUpdatingPaymentSubId(null);
+                                      setSelectedPauseMonths(1);
+                                      setPausePanelSubId(pausePanelSubId === sub.id ? null : sub.id);
+                                    }}
+                                    className="font-bold text-[#21463A] hover:underline cursor-pointer shrink-0 whitespace-nowrap"
                                   >
-                                    {sub.status === 'paused' ? (
-                                      <>
-                                        <PlayCircle className="w-3.5 h-3.5 text-[#21463A]" />
-                                        <span>Reprendre</span>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <PauseCircle className="w-3.5 h-3.5 text-amber-700" />
-                                        <span>Mettre en pause</span>
-                                      </>
-                                    )}
+                                    {pausePanelSubId === sub.id ? 'Fermer' : 'Mettre en pause'}
                                   </button>
+                                )}
+                              </div>
 
-                                  {!sub.cancelAtPeriodEnd && (
-                                    <button
-                                      type="button"
-                                      disabled={isBusySub}
-                                      onClick={() =>
-                                        setConfirmCancelSub({ subId: sub.id, mode: 'period_end' })
-                                      }
-                                      className="px-3 py-1.5 rounded-xl bg-white hover:bg-rose-50 border border-rose-200 text-xs font-bold text-[#C83E4D] cursor-pointer inline-flex items-center gap-1"
-                                    >
-                                      <XCircle className="w-3.5 h-3.5" />
-                                      <span>Résilier en 1 clic</span>
-                                    </button>
-                                  )}
-                                </>
+                              {!sub.cancelAtPeriodEnd && (
+                                <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                                  <div className="min-w-0">
+                                    <p className="font-semibold text-[#1E1B18]">Résiliation</p>
+                                    <p className="text-[11px] text-[#7D746A] truncate">
+                                      Arrêter à la fin du mois ou immédiatement
+                                    </p>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    disabled={isBusySub}
+                                    onClick={() => {
+                                      setEditingSubAddressId(null);
+                                      setFormulaPanelSubId(null);
+                                      setPausePanelSubId(null);
+                                      setUpdatingPaymentSubId(null);
+                                      setConfirmCancelSub(
+                                        isConfirmingCancel ? null : { subId: sub.id, mode: 'period_end' }
+                                      );
+                                    }}
+                                    className="font-bold text-[#C83E4D] hover:underline cursor-pointer shrink-0 whitespace-nowrap"
+                                  >
+                                    {isConfirmingCancel ? 'Fermer' : 'Résilier'}
+                                  </button>
+                                </div>
                               )}
                             </>
                           )}
+                        </div>
+                      )}
 
+                      {/* Bandeaux d'état (changement prévu / pause) */}
+                      {sub.pendingFormulaId && sub.pendingFormulaName && (
+                        <div className="p-3 rounded-xl bg-[#F3F8F6] border border-[#D4E0DC] flex flex-wrap items-center justify-between gap-2 text-xs text-[#21463A]">
+                          <span>
+                            <strong>Changement de formule programmé :</strong> tu passeras sur la formule{' '}
+                            <strong>{sub.pendingFormulaName}</strong>{' '}
+                            {sub.pendingAmountCents
+                              ? `(${formatPriceCents(sub.pendingAmountCents, sub.currency || 'EUR')} / mois)`
+                              : ''}{' '}
+                            à partir du{' '}
+                            <strong>
+                              {sub.pendingFormulaEffectiveAt
+                                ? new Date(sub.pendingFormulaEffectiveAt).toLocaleDateString('fr-FR')
+                                : 'mois prochain'}
+                            </strong>
+                            .
+                          </span>
                           <button
                             type="button"
-                            onClick={() =>
-                              setExpandedSubHistoryId(isHistoryOpen ? null : sub.id)
-                            }
-                            className="px-3 py-1.5 rounded-xl bg-white border border-[#E5DDD0] text-xs font-semibold text-[#5C534A] cursor-pointer inline-flex items-center gap-1"
+                            disabled={isBusySub}
+                            onClick={() => handleCancelPendingFormulaChange(sub)}
+                            className="font-bold text-[#B82E3D] hover:underline cursor-pointer shrink-0"
                           >
-                            <History className="w-3.5 h-3.5" />
-                            <span>Prélèvements ({(sub.billingHistory || []).length})</span>
+                            Annuler ce changement
                           </button>
                         </div>
-                      </div>
+                      )}
+
+                      {sub.status === 'paused' && (
+                        <div className="p-3 rounded-xl bg-[#FAF6EE] border border-[#D4E0DC] text-xs text-[#21463A]">
+                          <strong>Abonnement en pause</strong>
+                          {sub.pausedUntil ? (
+                            <>
+                              {' '}
+                              ({sub.pauseMonths ? `${sub.pauseMonths} mois · ` : ''}reprise automatique prévue le{' '}
+                              <strong>{new Date(sub.pausedUntil).toLocaleDateString('fr-FR')}</strong>).
+                            </>
+                          ) : (
+                            <> (sans reprise automatique — tu pourras le reprendre manuellement quand tu veux).</>
+                          )}{' '}
+                          Tes tampons et documents d’archives déjà obtenus sont conservés.
+                        </div>
+                      )}
+
+                      {/* Panneau : Changer de formule (effet le mois suivant) */}
+                      {formulaPanelSubId === sub.id && (
+                        <div className="p-4 rounded-xl bg-white border border-[#D4E0DC] space-y-3 text-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <p className="font-editorial text-sm font-bold text-[#21463A]">
+                                Changer de formule Mail Club
+                              </p>
+                              <p className="text-[#5C534A]">
+                                Ta formule actuelle : <strong>{replaceVisiteurWithVoyageur(sub.formulaName)}</strong>
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setFormulaPanelSubId(null)}
+                              className="text-[#6E655B] hover:text-[#21463A] cursor-pointer font-semibold"
+                            >
+                              Fermer
+                            </button>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            {mailClubFormulas.map((f) => {
+                              const isCurrent =
+                                f.id === sub.formulaId ||
+                                f.name.toLowerCase() === String(sub.formulaName || '').toLowerCase();
+                              const isSelected = selectedTargetFormulaId === f.id;
+                              return (
+                                <button
+                                  key={f.id}
+                                  type="button"
+                                  disabled={isCurrent}
+                                  onClick={() => setSelectedTargetFormulaId(f.id)}
+                                  className={`p-3 rounded-xl border text-left transition-colors ${
+                                    isCurrent
+                                      ? 'bg-[#FAF6EE]/60 border-dashed border-[#D4E0DC] opacity-70 cursor-not-allowed'
+                                      : isSelected
+                                      ? 'bg-[#F3F8F6] border-[#21463A] ring-1 ring-[#21463A] cursor-pointer'
+                                      : 'bg-white border-[#D4E0DC] hover:bg-[#FAF6EE] cursor-pointer'
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="font-editorial text-sm font-bold text-[#21463A]">
+                                      {f.name}
+                                    </span>
+                                    <span className="font-bold text-[#B82E3D] tabular-nums">
+                                      {f.priceLabel || formatPriceCents(f.baseAmountCents, 'EUR')}
+                                    </span>
+                                  </div>
+                                  <p className="text-[11px] text-[#5C534A] mt-0.5">
+                                    {isCurrent
+                                      ? 'Formule actuelle'
+                                      : 'Effet à partir du mois suivant'}
+                                  </p>
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          <div className="p-3 rounded-xl bg-[#FAF6EE] border border-[#D4E0DC] text-[#21463A] leading-relaxed">
+                            <strong>Important :</strong> le changement de formule ne prendra effet que{' '}
+                            <strong>
+                              le mois suivant (à partir du{' '}
+                              {sub.nextBillingAt
+                                ? new Date(sub.nextBillingAt).toLocaleDateString('fr-FR')
+                                : '1er du mois prochain'}
+                              )
+                            </strong>
+                            . Ta formule actuelle reste active jusqu’à la fin du mois en cours et aucun montant supplémentaire n’est prélevé aujourd’hui.
+                          </div>
+
+                          <label className="flex items-start gap-2 cursor-pointer text-[#21463A]">
+                            <input
+                              type="checkbox"
+                              checked={formulaChangeAcknowledged}
+                              onChange={(e) => setFormulaChangeAcknowledged(e.target.checked)}
+                              className="mt-0.5 rounded"
+                            />
+                            <span>
+                              J’ai compris que mon changement de formule prendra effet le mois suivant.
+                            </span>
+                          </label>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={!selectedTargetFormulaId || !formulaChangeAcknowledged || isBusySub}
+                              onClick={() => handleConfirmFormulaChange(sub)}
+                              className="px-4 py-2 rounded-xl bg-[#21463A] hover:bg-[#19362C] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold cursor-pointer"
+                            >
+                              Confirmer pour le mois suivant
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setFormulaPanelSubId(null)}
+                              className="px-3 py-2 text-[#5C534A] underline cursor-pointer"
+                            >
+                              Annuler
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Panneau : Mettre en pause (X mois ou reprise manuelle) */}
+                      {pausePanelSubId === sub.id && (
+                        <div className="p-4 rounded-xl bg-white border border-[#D4E0DC] space-y-3 text-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <p className="font-editorial text-sm font-bold text-[#21463A]">
+                                Mettre mon abonnement en pause
+                              </p>
+                              <p className="text-[#5C534A]">
+                                Aucun prélèvement pendant la pause. Tes tampons et documents d’archives obtenus restent enregistrés dans ton compte.
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setPausePanelSubId(null)}
+                              className="text-[#6E655B] hover:text-[#21463A] cursor-pointer font-semibold"
+                            >
+                              Fermer
+                            </button>
+                          </div>
+
+                          <div className="space-y-2">
+                            <p className="font-semibold text-[#21463A]">
+                              Choisis comment ton abonnement reprendra :
+                            </p>
+                            <div className="flex flex-wrap gap-2">
+                              {[
+                                { value: 1, label: '1 mois' },
+                                { value: 2, label: '2 mois' },
+                                { value: 3, label: '3 mois' },
+                                { value: 6, label: '6 mois' },
+                                { value: 0, label: 'Reprise manuelle' },
+                              ].map((opt) => (
+                                <button
+                                  key={opt.value}
+                                  type="button"
+                                  onClick={() => setSelectedPauseMonths(opt.value)}
+                                  className={`px-3 py-1.5 rounded-xl border font-semibold cursor-pointer transition-colors ${
+                                    selectedPauseMonths === opt.value
+                                      ? 'bg-[#21463A] text-white border-[#21463A]'
+                                      : 'bg-white text-[#21463A] border-[#D4E0DC] hover:bg-[#EEF6F3]'
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              ))}
+                            </div>
+
+                            {selectedPauseMonths > 0 ? (
+                              <p className="text-[11px] text-[#5C534A]">
+                                Reprise automatique prévue le{' '}
+                                <strong>
+                                  {new Date(
+                                    addMonthsClient(
+                                      sub.nextBillingAt && sub.nextBillingAt > Date.now()
+                                        ? sub.nextBillingAt
+                                        : Date.now(),
+                                      selectedPauseMonths
+                                    )
+                                  ).toLocaleDateString('fr-FR')}
+                                </strong>
+                                . Tu pourras aussi reprendre manuellement plus tôt à tout moment.
+                              </p>
+                            ) : (
+                              <p className="text-[11px] text-[#5C534A]">
+                                Aucune reprise ni prélèvement automatique : ton abonnement reste en pause tant que tu ne cliques pas sur{' '}
+                                <strong>« Reprendre mon abonnement »</strong>.
+                              </p>
+                            )}
+
+                            <div className="flex flex-wrap items-center gap-2 pt-1">
+                              <button
+                                type="button"
+                                disabled={isBusySub}
+                                onClick={() => handlePauseWithDuration(sub, selectedPauseMonths)}
+                                className="px-4 py-2 rounded-xl bg-[#21463A] hover:bg-[#19362C] text-white font-bold cursor-pointer"
+                              >
+                                {selectedPauseMonths > 0
+                                  ? `Mettre en pause ${selectedPauseMonths} mois`
+                                  : 'Mettre en pause (reprise manuelle)'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setPausePanelSubId(null)}
+                                className="px-3 py-2 text-[#5C534A] underline cursor-pointer"
+                              >
+                                Annuler
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      )}
 
                       {isEditingAddr && (
                         <form

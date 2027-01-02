@@ -2697,6 +2697,14 @@ export interface ShopSubscription {
   nextBillingAt: number;
   lastChargedAt?: number;
   pausedAt?: number;
+  pauseMonths?: number;
+  pausedUntil?: number;
+  pendingFormulaId?: string;
+  pendingFormulaName?: string;
+  pendingAmountCents?: number;
+  pendingBaseAmountCents?: number;
+  pendingFormulaEffectiveAt?: number;
+  pendingFormulaRequestedAt?: number;
   cancelledAt?: number;
   cancelReason?: string;
   continuationEmailSentAt?: number;

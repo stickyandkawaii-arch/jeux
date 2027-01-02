@@ -11317,6 +11317,31 @@ Sticky & Kawaii`;
       return { paid: false, subscription: sub, error: "Jeton de carte SumUp manquant pour ce prélèvement." };
     }
 
+    // Apply any scheduled formula change whose effective date has been reached
+    if (
+      sub.pendingFormulaId &&
+      sub.pendingFormulaName &&
+      Number(sub.pendingAmountCents || 0) > 0 &&
+      Number(sub.pendingFormulaEffectiveAt || 0) <= now
+    ) {
+      const nextBaseCents = Number(sub.pendingBaseAmountCents || sub.pendingAmountCents || 0);
+      const shippingCents = Number(sub.shippingCents || 0);
+      sub = {
+        ...sub,
+        formulaId: sub.pendingFormulaId,
+        formulaName: sub.pendingFormulaName,
+        baseAmountCents: nextBaseCents,
+        amountCents: nextBaseCents + shippingCents,
+        pendingFormulaId: undefined,
+        pendingFormulaName: undefined,
+        pendingAmountCents: undefined,
+        pendingBaseAmountCents: undefined,
+        pendingFormulaEffectiveAt: undefined,
+        pendingFormulaRequestedAt: undefined,
+        updatedAt: now,
+      };
+    }
+
     let paid = false;
     let checkoutId = "";
     let transactionId = "";
@@ -11458,11 +11483,39 @@ Sticky & Kawaii`;
         Boolean(sub.isGifted) ||
         sub.paymentProvider === "gift" ||
         sub.paymentProvider === "cash";
-      if (sub.status === "active" && (sub.cancelAtPeriodEnd || isFixedOneTime) && Number(sub.nextBillingAt || 0) <= now) {
+      // Auto-resume subscriptions whose timed X-month pause has ended
+      if (sub.status === "paused" && sub.pausedUntil && Number(sub.pausedUntil) <= now) {
+        const resumedSub = {
+          ...sub,
+          status: "active",
+          pausedAt: undefined,
+          pauseMonths: undefined,
+          pausedUntil: undefined,
+          nextBillingAt: sub.nextBillingAt && Number(sub.nextBillingAt) > now ? sub.nextBillingAt : now,
+          updatedAt: now,
+        };
+        const currentAll = loadJsonArrayFile(SHARED_SHOP_SUBSCRIPTIONS_FILE).map((x: any) =>
+          x.id === resumedSub.id ? resumedSub : x
+        );
+        saveJsonArrayFile(SHARED_SHOP_SUBSCRIPTIONS_FILE, currentAll);
+        syncSubscriberAccessOnServer(resumedSub.customerEmail, resumedSub.customer?.fullName, true, currentAll);
+        sub.status = "active";
+        sub.pausedAt = undefined;
+        sub.pauseMonths = undefined;
+        sub.pausedUntil = undefined;
+        sub.nextBillingAt = resumedSub.nextBillingAt;
+      }
+
+      if (
+        sub.status === "active" &&
+        (sub.cancelAtPeriodEnd || isFixedOneTime) &&
+        Number(sub.nextBillingAt || 0) <= now
+      ) {
         const nextSub = {
           ...sub,
           status: "cancelled",
           cancelledAt: now,
+          cancelReason: sub.cancelReason,
           updatedAt: now,
         };
         const currentAll = loadJsonArrayFile(SHARED_SHOP_SUBSCRIPTIONS_FILE).map((x: any) =>
@@ -11949,6 +12002,202 @@ Sticky & Kawaii`;
     } catch (err: any) {
       console.error("Error in POST /api/sumup/subscription/cancel:", err);
       res.status(500).json({ success: false, error: err.message || "Erreur résiliation." });
+    }
+  });
+
+  // Helper: fetch live Mail Club formulas from Firestore (never trust client prices)
+  async function loadServerMailClubFormulas(): Promise<
+    { id: string; name: string; baseAmountCents: number; priceLabel: string }[]
+  > {
+    const fallback = [
+      { id: "formule-lettre", name: "Voyageur", baseAmountCents: 1200, priceLabel: "12 € / mois" },
+      { id: "formule-mousquetaires", name: "Résident", baseAmountCents: 1600, priceLabel: "16 € / mois" },
+    ];
+    try {
+      const fsDoc = await fetchFirestoreDocServer("mail_club_settings", "default");
+      const rawFormulas = Array.isArray(fsDoc?.formulas) ? fsDoc.formulas : [];
+      const parsed = rawFormulas
+        .map((f: any) => {
+          const id = String(f?.id || "").trim();
+          const name = String(f?.name || "").trim();
+          const priceLabel = String(f?.priceLabel || "").trim();
+          const numMatch = /(\d+(?:[.,]\d{1,2})?)/.exec(priceLabel);
+          const euros = numMatch ? Number(numMatch[1].replace(",", ".")) : 0;
+          const baseAmountCents = Number.isFinite(euros) && euros > 0 ? Math.round(euros * 100) : 0;
+          if (!id || !name || baseAmountCents <= 0) return null;
+          return { id, name, baseAmountCents, priceLabel };
+        })
+        .filter(Boolean) as { id: string; name: string; baseAmountCents: number; priceLabel: string }[];
+      return parsed.length > 0 ? parsed : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  function addMonthsToTimestamp(baseMs: number, months: number): number {
+    const d = new Date(baseMs);
+    const day = d.getDate();
+    d.setMonth(d.getMonth() + months);
+    if (d.getDate() < day) d.setDate(0);
+    return d.getTime();
+  }
+
+  function computeNextMonthStartMs(referenceMs: number): number {
+    const d = new Date(referenceMs);
+    d.setDate(1);
+    d.setMonth(d.getMonth() + 1);
+    d.setHours(9, 0, 0, 0);
+    return d.getTime();
+  }
+
+  // Authenticated member self-service endpoint (address, next-month formula change, timed pause, manual renewal)
+  app.post("/api/sumup/subscription/self-service", async (req, res) => {
+    try {
+      const authUser = await verifyFirebaseAuthRequest(req);
+      if (!authUser) {
+        return res.status(401).json({ success: false, error: "Connexion requise pour gérer ton abonnement." });
+      }
+
+      const subscriptionId = String(req.body?.subscriptionId || "").trim();
+      const action = String(req.body?.action || "").trim();
+      if (!subscriptionId || !/^[a-zA-Z0-9_-]{3,120}$/.test(subscriptionId)) {
+        return res.status(400).json({ success: false, error: "Identifiant d’abonnement invalide." });
+      }
+
+      const allSubs = loadJsonArrayFile(SHARED_SHOP_SUBSCRIPTIONS_FILE);
+      let target: any = allSubs.find((s: any) => s.id === subscriptionId) || null;
+      if (!target) {
+        const fsSub = await fetchFirestoreDocServer("shop_subscriptions", subscriptionId).catch(() => null);
+        if (fsSub && fsSub.id) target = fsSub;
+      }
+      if (!target) {
+        return res.status(404).json({ success: false, error: "Abonnement introuvable." });
+      }
+
+      const ownerEmail = String(target.customerEmail || target.customer?.email || "").trim().toLowerCase();
+      const ownerUid = String(target.customerUid || "").trim();
+      const isOwner =
+        (ownerEmail && ownerEmail === authUser.email) ||
+        (ownerUid && ownerUid === authUser.uid) ||
+        authUser.isAdmin;
+      if (!isOwner) {
+        return res.status(403).json({ success: false, error: "Accès refusé à cet abonnement." });
+      }
+
+      if (target.status === "cancelled") {
+        return res.status(400).json({ success: false, error: "Cet abonnement est résilié." });
+      }
+
+      const now = Date.now();
+      let updatedSub: any = { ...target };
+      let message = "Abonnement mis à jour.";
+
+      if (action === "update_address") {
+        const addr1 = String(req.body?.addressLine1 || "").trim().slice(0, 180);
+        const postalCode = String(req.body?.postalCode || "").trim().slice(0, 20);
+        const city = String(req.body?.city || "").trim().slice(0, 100);
+        const countryCode = String(req.body?.countryCode || "FR").trim().toUpperCase().slice(0, 2);
+        if (!addr1 || !postalCode || !city) {
+          return res.status(400).json({ success: false, error: "Renseigne l’adresse, le code postal et la ville." });
+        }
+        updatedSub.customer = {
+          ...(target.customer || {}),
+          addressLine1: addr1,
+          postalCode,
+          city,
+          countryCode: /^[A-Z]{2}$/.test(countryCode) ? countryCode : "FR",
+        };
+        message = "Adresse de livraison du Mail Club mise à jour !";
+      } else if (action === "change_formula") {
+        const targetFormulaId = String(req.body?.targetFormulaId || "").trim();
+        const formulas = await loadServerMailClubFormulas();
+        const nextFormula = formulas.find(
+          (f) => f.id === targetFormulaId || f.name.toLowerCase() === targetFormulaId.toLowerCase()
+        );
+        if (!nextFormula) {
+          return res.status(400).json({ success: false, error: "Formule introuvable." });
+        }
+        if (
+          nextFormula.id === target.formulaId ||
+          nextFormula.name.toLowerCase() === String(target.formulaName || "").toLowerCase()
+        ) {
+          return res.status(400).json({ success: false, error: "Tu es déjà sur cette formule." });
+        }
+        const effectiveAt =
+          target.nextBillingAt && Number(target.nextBillingAt) > now
+            ? Number(target.nextBillingAt)
+            : computeNextMonthStartMs(now);
+        const shippingCents = Number(target.shippingCents || 0);
+        updatedSub.pendingFormulaId = nextFormula.id;
+        updatedSub.pendingFormulaName = nextFormula.name;
+        updatedSub.pendingBaseAmountCents = nextFormula.baseAmountCents;
+        updatedSub.pendingAmountCents = nextFormula.baseAmountCents + shippingCents;
+        updatedSub.pendingFormulaEffectiveAt = effectiveAt;
+        updatedSub.pendingFormulaRequestedAt = now;
+        const effectiveDateStr = new Date(effectiveAt).toLocaleDateString("fr-FR");
+        message = `Changement vers la formule ${nextFormula.name} enregistré : il prendra effet le ${effectiveDateStr}.`;
+      } else if (action === "cancel_formula_change") {
+        updatedSub.pendingFormulaId = undefined;
+        updatedSub.pendingFormulaName = undefined;
+        updatedSub.pendingBaseAmountCents = undefined;
+        updatedSub.pendingAmountCents = undefined;
+        updatedSub.pendingFormulaEffectiveAt = undefined;
+        updatedSub.pendingFormulaRequestedAt = undefined;
+        message = "Changement de formule annulé : tu conserves ta formule actuelle.";
+      } else if (action === "set_pause") {
+        const rawMonths = Number(req.body?.months ?? 0);
+        const allowedMonths = new Set([0, 1, 2, 3, 6]);
+        if (!allowedMonths.has(rawMonths)) {
+          return res.status(400).json({ success: false, error: "Durée de pause invalide (1, 2, 3, 6 mois ou libre)." });
+        }
+        updatedSub.status = "paused";
+        updatedSub.pausedAt = now;
+        if (rawMonths > 0) {
+          const baseStart =
+            target.nextBillingAt && Number(target.nextBillingAt) > now ? Number(target.nextBillingAt) : now;
+          updatedSub.pauseMonths = rawMonths;
+          updatedSub.pausedUntil = addMonthsToTimestamp(baseStart, rawMonths);
+          const resumeStr = new Date(updatedSub.pausedUntil).toLocaleDateString("fr-FR");
+          message = `Ton abonnement est en pause pour ${rawMonths} mois (reprise prévue le ${resumeStr}). Tes tampons et archives sont conservés.`;
+        } else {
+          updatedSub.pauseMonths = undefined;
+          updatedSub.pausedUntil = undefined;
+          message =
+            "Ton abonnement est en pause sans reprise automatique. Tu pourras le reprendre manuellement quand tu le souhaites, sans perdre tes tampons ni tes archives.";
+        }
+      } else if (action === "resume") {
+        updatedSub.status = "active";
+        updatedSub.pausedAt = undefined;
+        updatedSub.pauseMonths = undefined;
+        updatedSub.pausedUntil = undefined;
+        if (!updatedSub.nextBillingAt || Number(updatedSub.nextBillingAt) <= now) {
+          updatedSub.nextBillingAt = addOneMonthMs(now);
+        }
+        message = `Ton abonnement ${updatedSub.subscriptionNumber} est de nouveau actif !`;
+      } else {
+        return res.status(400).json({ success: false, error: "Action non reconnue." });
+      }
+
+      updatedSub.updatedAt = now;
+
+      const idx = allSubs.findIndex((s: any) => s.id === updatedSub.id);
+      if (idx >= 0) allSubs[idx] = updatedSub;
+      else allSubs.unshift(updatedSub);
+      saveJsonArrayFile(SHARED_SHOP_SUBSCRIPTIONS_FILE, allSubs);
+
+      if (action === "resume" || action === "set_pause") {
+        syncSubscriberAccessOnServer(
+          updatedSub.customerEmail,
+          updatedSub.customer?.fullName,
+          updatedSub.status === "active",
+          allSubs
+        );
+      }
+
+      return res.json({ success: true, subscription: updatedSub, message });
+    } catch (err: any) {
+      console.error("Error in POST /api/sumup/subscription/self-service:", err);
+      return res.status(500).json({ success: false, error: err?.message || "Erreur lors de la mise à jour." });
     }
   });
 
