@@ -513,6 +513,8 @@ export default function App() {
   const [subscribeModalState, setSubscribeModalState] = useState<{
     formula: MailClubFormula;
     initialPlan?: ShopSubscriptionPlanType;
+    editionId?: string;
+    editionMonthKey?: string;
   } | null>(null);
 
   // Global site-wide right-click protection (anti clic droit) & image drag protection
@@ -868,7 +870,8 @@ export default function App() {
     if (!cleanEmail) return;
     const isAdminUser = isAdminEmail(cleanEmail);
     const needsAdminBvCrm = isAdminUser && subApp === 'shop' && shopTab === 'bv';
-    const needsAdminValbrumeSubs = isAdminUser && subApp === 'valbrume';
+    const needsAdminValbrumeSubs =
+      isAdminUser && (subApp === 'valbrume' || subApp === 'account' || subApp === 'mailclub');
     const needsCustomerCrm =
       !isAdminUser &&
       (subApp === 'account' ||
@@ -877,7 +880,7 @@ export default function App() {
         (subApp === 'shop' && (shopTab === 'checkout' || shopTab === 'cart')));
     if (!needsAdminBvCrm && !needsAdminValbrumeSubs && !needsCustomerCrm) return;
 
-    const scopeKey = `${cleanEmail}:${needsAdminBvCrm ? 'bv' : needsAdminValbrumeSubs ? 'valbrume_admin' : 'customer'}`;
+    const scopeKey = `${cleanEmail}:${needsAdminBvCrm ? 'bv' : needsAdminValbrumeSubs ? 'admin_subs' : 'customer'}`;
     if (loadedShopCrmScopeRef.current === scopeKey) return;
     loadedShopCrmScopeRef.current = scopeKey;
 
@@ -7183,6 +7186,8 @@ export default function App() {
         <MailClubSubscribeModal
           formula={subscribeModalState.formula}
           initialPlanType={subscribeModalState.initialPlan}
+          editionId={subscribeModalState.editionId}
+          editionMonthKey={subscribeModalState.editionMonthKey}
           mailClubSettings={mailClubSettings}
           settings={shopSettings}
           prefillEmail={cleanEmail}
@@ -7226,8 +7231,13 @@ export default function App() {
           onSwitchToAccount={handleOpenAccount}
           onSwitchToAdvent={handleOpenAdvent}
           onOpenLoginModal={() => setShowPostLoginModal(true)}
-          onSubscribeFormula={(formula, initialPlan) =>
-            setSubscribeModalState({ formula, initialPlan })
+          onSubscribeFormula={(formula, initialPlan, editionContext) =>
+            setSubscribeModalState({
+              formula,
+              initialPlan,
+              editionId: editionContext?.editionId,
+              editionMonthKey: editionContext?.editionMonthKey,
+            })
           }
         />
         {renderSubscribeModal()}
@@ -7335,8 +7345,13 @@ export default function App() {
           onResetDraftFromLive={isPrivateDraftActive ? handleResetHomeDraftFromLive : undefined}
           onPublishDraftToLive={isPrivateDraftActive ? handlePublishHomeDraftToLive : undefined}
           onOpenLoginModal={() => setShowPostLoginModal(true)}
-          onSubscribeFormula={(formula, initialPlan) =>
-            setSubscribeModalState({ formula, initialPlan })
+          onSubscribeFormula={(formula, initialPlan, editionContext) =>
+            setSubscribeModalState({
+              formula,
+              initialPlan,
+              editionId: editionContext?.editionId,
+              editionMonthKey: editionContext?.editionMonthKey,
+            })
           }
           />
         </Suspense>

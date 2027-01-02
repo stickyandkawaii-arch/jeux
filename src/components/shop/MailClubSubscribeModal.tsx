@@ -54,6 +54,13 @@ import {
   normalizeFormulaVoyageurWording,
 } from '../../utils/mailClubEdition';
 import {
+  addMonthsToEditionMonthKey,
+  formatEditionMonthLabel,
+  getParisCurrentMonthKey,
+  getParisNextMonthKey,
+  parseEditionMonthKey,
+} from '../../utils/mailClubEditionRules';
+import {
   buildSubscriptionInvoiceData,
   getSubscriptionPaidInvoices,
 } from '../../utils/shopInvoiceGenerator';
@@ -161,6 +168,8 @@ function loadSubPayPalSdk(clientId: string, currency: string): Promise<void> {
 interface MailClubSubscribeModalProps {
   formula: MailClubFormula | null;
   initialPlanType?: ShopSubscriptionPlanType;
+  editionId?: string;
+  editionMonthKey?: string;
   mailClubSettings?: Partial<MailClubPageSettings>;
   settings: ShopStoreSettings;
   prefillEmail?: string;
@@ -178,6 +187,8 @@ interface MailClubSubscribeModalProps {
 export const MailClubSubscribeModal: React.FC<MailClubSubscribeModalProps> = ({
   formula: rawFormula,
   initialPlanType = 'recurring_monthly',
+  editionId: propEditionId,
+  editionMonthKey: propEditionMonthKey,
   mailClubSettings,
   settings,
   prefillEmail,
@@ -240,15 +251,58 @@ export const MailClubSubscribeModal: React.FC<MailClubSubscribeModalProps> = ({
     setPlanType(enabledPlans.includes(requested) ? requested : enabledPlans[0] || 'recurring_monthly');
   }, [initialPlanType, formula?.id, enabledPlans]);
 
-  const schedule = useMemo(
-    () =>
-      computeMailClubDeliverySchedule(
-        Date.now(),
-        planType === 'fixed_3_months' ? 3 : 1,
-        mailClubSettings
-      ),
-    [planType, mailClubSettings]
-  );
+  const schedule = useMemo(() => {
+    const base = computeMailClubDeliverySchedule(
+      Date.now(),
+      planType === 'fixed_3_months' ? 3 : 1,
+      mailClubSettings
+    );
+    if (planType === 'fixed_1_month') {
+      const curKey = propEditionMonthKey || getParisCurrentMonthKey(Date.now());
+      const parsed = parseEditionMonthKey(curKey) || { year: base.startYear, month: base.startMonth };
+      const label = formatEditionMonthLabel(curKey, true);
+      return {
+        ...base,
+        startYear: parsed.year,
+        startMonth: parsed.month,
+        startMonthYearKey: curKey,
+        startMonthLabel: label,
+        endYear: parsed.year,
+        endMonth: parsed.month,
+        endMonthLabel: label,
+        issues: [{ month: parsed.month, year: parsed.year, monthLabel: label, shortLabel: label.slice(0, 4) + '. ' + parsed.year, issueNumber: Math.max(1, base.startIssueNumber - 1) }],
+        summaryText: label,
+      };
+    }
+    const nextKey = getParisNextMonthKey(Date.now());
+    const monthsList =
+      planType === 'fixed_3_months'
+        ? [nextKey, addMonthsToEditionMonthKey(nextKey, 1), addMonthsToEditionMonthKey(nextKey, 2)]
+        : [nextKey];
+    const startLabel = formatEditionMonthLabel(monthsList[0], true);
+    const endLabel = formatEditionMonthLabel(monthsList[monthsList.length - 1], true);
+    return {
+      ...base,
+      startMonthYearKey: monthsList[0],
+      startMonthLabel: startLabel,
+      endMonthLabel: endLabel,
+      issues: monthsList.map((mk, idx) => {
+        const p = parseEditionMonthKey(mk) || { year: base.startYear, month: base.startMonth };
+        const lbl = formatEditionMonthLabel(mk, true);
+        return {
+          month: p.month,
+          year: p.year,
+          monthLabel: lbl,
+          shortLabel: lbl,
+          issueNumber: base.startIssueNumber + idx,
+        };
+      }),
+      summaryText:
+        planType === 'fixed_3_months'
+          ? monthsList.map((mk) => formatEditionMonthLabel(mk, true)).join(' · ')
+          : startLabel,
+    };
+  }, [planType, mailClubSettings, propEditionMonthKey]);
   const currency = settings.currency || 'EUR';
 
   const [step, setStep] = useState<'details' | 'payment' | 'success'>('details');
@@ -592,6 +646,8 @@ export const MailClubSubscribeModal: React.FC<MailClubSubscribeModalProps> = ({
           formulaName: formula.name,
           planType,
           durationMonths,
+          editionId: propEditionId,
+          editionMonthKey: schedule.startMonthYearKey,
           amountCents,
           currency,
           subscriptionNumber,
@@ -646,11 +702,14 @@ export const MailClubSubscribeModal: React.FC<MailClubSubscribeModalProps> = ({
         formulaName: formula.name,
         planType,
         ...(durationMonths ? { durationMonths } : {}),
-        startMonthYear: schedule.startMonthYearKey,
+        startMonthYear: data.editionMonthKey || schedule.startMonthYearKey,
         startMonthLabel: schedule.startMonthLabel,
         startIssueNumber: schedule.startIssueNumber,
         endMonthLabel: schedule.endMonthLabel,
         endIssueNumber: schedule.endIssueNumber,
+        ...(data.editionId || propEditionId ? { editionId: data.editionId || propEditionId } : {}),
+        editionMonthKey: data.editionMonthKey || schedule.startMonthYearKey,
+        ...(Array.isArray(data.editionMonthKeys) ? { editionMonthKeys: data.editionMonthKeys } : {}),
         baseAmountCents: pricingBreakdown.baseAmountCents,
         shippingCents: pricingBreakdown.shippingCents,
         shippingLabel: pricingBreakdown.shippingLabel,
@@ -866,7 +925,9 @@ export const MailClubSubscribeModal: React.FC<MailClubSubscribeModalProps> = ({
     }
   };
 
-  const formulaContents = Array.isArray(formula.contents) ? formula.contents.slice(0, 4) : [];
+  const formulaContents = Array.isArray(formula.contents)
+    ? formula.contents.filter((item) => String(item || '').trim().length > 0)
+    : [];
   const price1mCents = getMailClubPlanAmountCents(formula, 'fixed_1_month');
   const price3mCents = getMailClubPlanAmountCents(formula, 'fixed_3_months');
   const baseMonthlyCents = getMailClubPlanAmountCents(formula, 'recurring_monthly');
@@ -958,8 +1019,6 @@ export const MailClubSubscribeModal: React.FC<MailClubSubscribeModalProps> = ({
                     <p className="text-xs text-[#5C534A]">
                       {isRecurring
                         ? 'Avec abonnement · Frais d’envoi inclus'
-                        : planType === 'fixed_3_months'
-                        ? 'Pack 3 mois sans abo · Hors frais d’envoi'
                         : '1 mois sans abo · Hors frais d’envoi'}
                     </p>
                   </div>
@@ -976,7 +1035,7 @@ export const MailClubSubscribeModal: React.FC<MailClubSubscribeModalProps> = ({
                 {/* SHIPPING & TOTAL BREAKDOWN */}
                 <div className="p-3 rounded-xl bg-white border border-[#E5DDD0] text-xs space-y-1.5">
                   <div className="flex justify-between gap-2 text-[#5C534A]">
-                    <span>Formule ({isRecurring ? 'Abonnement' : planType === 'fixed_3_months' ? '3 mois' : '1 mois'})</span>
+                    <span>Formule ({isRecurring ? 'Abonnement' : '1 mois'})</span>
                     <strong className="text-[#1E1B18] tabular-nums">
                       {formatPriceCents(pricingBreakdown.baseAmountCents, currency)}
                     </strong>
@@ -1000,16 +1059,27 @@ export const MailClubSubscribeModal: React.FC<MailClubSubscribeModalProps> = ({
                   </div>
                 </div>
 
-                {/* M+1 DELIVERY NOTICE BOX */}
+                {/* EDITION / DELIVERY NOTICE BOX */}
                 <div className="p-3 rounded-xl bg-white border border-[#D4E0DC] text-xs space-y-1">
                   <p className="font-bold text-[#21463A] inline-flex items-center gap-1.5">
                     <Calendar className="w-3.5 h-3.5 text-[#B82E3D] shrink-0" />
-                    <span>Réception prévue (M+1)</span>
+                    <span>
+                      {planType === 'fixed_1_month'
+                        ? 'Édition du mois en cours (achat ponctuel)'
+                        : 'Première édition incluse (abonnement M+1)'}
+                    </span>
                   </p>
                   <p className="text-[#37322D] font-semibold">{schedule.summaryText}</p>
                   <p className="text-[11px] text-[#5C534A]">
-                    Toute commande passée en {schedule.purchaseMonthLabel} démarre le mois suivant ({schedule.startMonthLabel}).
+                    {planType === 'fixed_1_month'
+                      ? `Commande ponctuelle valable uniquement pendant le mois de ${schedule.startMonthLabel.toLowerCase()}.`
+                      : `Toute souscription passée en ${schedule.purchaseMonthLabel} démarre le mois suivant (${schedule.startMonthLabel}).`}
                   </p>
+                  {!pricingBreakdown.shippingIncluded && pricingBreakdown.shippingCents > 0 && (
+                    <p className="text-[11px] font-semibold text-[#21463A] pt-1 border-t border-[#EFEAE1]">
+                      Avec l’abonnement mensuel, tu économises {formatPriceCents(pricingBreakdown.shippingCents, currency)} de frais d’envoi.
+                    </p>
+                  )}
                 </div>
 
                 {formulaContents.length > 0 && (
@@ -1080,13 +1150,6 @@ export const MailClubSubscribeModal: React.FC<MailClubSubscribeModalProps> = ({
                             id: 'fixed_1_month' as ShopSubscriptionPlanType,
                             title: '1 mois sans abonnement',
                             price: formatPriceCents(price1mCents, currency),
-                            hint: `+ frais d’envoi dès ${formatPriceCents(defaultFrShippingCents, currency)}`,
-                            isIncluded: false,
-                          },
-                          {
-                            id: 'fixed_3_months' as ShopSubscriptionPlanType,
-                            title: 'Pack 3 mois sans abo',
-                            price: formatPriceCents(price3mCents, currency),
                             hint: `+ frais d’envoi dès ${formatPriceCents(defaultFrShippingCents, currency)}`,
                             isIncluded: false,
                           },
@@ -1355,7 +1418,7 @@ export const MailClubSubscribeModal: React.FC<MailClubSubscribeModalProps> = ({
                       <div className="p-3.5 rounded-2xl bg-[#EEF6F3] border border-[#CBE0D8] text-xs text-[#21463A] flex items-start gap-2.5">
                         <UserCheck className="w-4 h-4 text-[#21463A] shrink-0 mt-0.5" />
                         <p className="leading-relaxed">
-                          <strong>Commande en tant qu’invité autorisée :</strong> aucun compte n’est obligatoire pour un achat 1 mois ou 3 mois sans abonnement. (La création de compte n’est obligatoire que pour l’abonnement mensuel afin de pouvoir le gérer.)
+                          <strong>Commande en tant qu’invité autorisée :</strong> aucun compte n’est obligatoire pour un achat ponctuel d’un mois sans abonnement. (La création de compte n’est obligatoire que pour l’abonnement mensuel afin de pouvoir le gérer.)
                         </p>
                       </div>
                     )

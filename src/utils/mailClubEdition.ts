@@ -238,7 +238,6 @@ export function getEnabledMailClubPlans(formula: MailClubFormula): ShopSubscript
   const plans: ShopSubscriptionPlanType[] = [];
   if (formula.allowRecurringMonthly !== false) plans.push('recurring_monthly');
   if (formula.allowFixed1Month !== false) plans.push('fixed_1_month');
-  if (formula.allowFixed3Months !== false) plans.push('fixed_3_months');
   return plans;
 }
 
@@ -371,10 +370,7 @@ export function computeMailClubPricingBreakdown(params: {
       ? availableRules.find((r) => r.id === params.selectedShippingRuleId)
       : undefined) || availableRules[0];
   const unitShippingCents = selectedRule ? Math.max(0, Math.round(selectedRule.priceCents || 0)) : 266;
-  const multiplier =
-    params.planType === 'fixed_3_months' && params.storeSettings?.mailClubThreeMonthsShippingMultiplier === 3
-      ? 3
-      : 1;
+  const multiplier = params.planType === 'fixed_3_months' ? 3 : 1;
   const shippingCents = unitShippingCents * multiplier;
   const baseLabel = selectedRule?.name || 'Frais d’envoi postaux (hors abonnement)';
   return {
@@ -401,7 +397,7 @@ export function buildFormulaPriceDifferenceText(params: {
   threeMonthsWithShippingCents: number;
   savingsPerMonthCents: number;
 } {
-  const shipping = Math.max(0, Math.round(params.shippingCents ?? 350));
+  const shipping = Math.max(0, Math.round(params.shippingCents ?? 266));
   const monthlyAllInCents = getMailClubPlanAmountCents(params.formula, 'recurring_monthly');
   const oneMonthBaseCents = getMailClubPlanAmountCents(params.formula, 'fixed_1_month');
   const threeMonthsBaseCents = getMailClubPlanAmountCents(params.formula, 'fixed_3_months');

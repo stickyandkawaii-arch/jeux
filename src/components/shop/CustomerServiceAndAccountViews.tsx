@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertCircle,
   ArrowLeft,
@@ -28,6 +29,7 @@ import {
   Trash2,
   Truck,
   User,
+  X,
   XCircle,
 } from 'lucide-react';
 import {
@@ -45,7 +47,9 @@ import {
 } from '../../types';
 import { ValbrumeArchiveRewardCard } from '../common/ValbrumeArchiveRewardCard';
 import { StampPassportSection } from '../account/StampPassportSection';
-import { AccountPreviewMode } from '../../utils/passportStampsClient';
+import { MyMailClubEditionsSection } from '../account/MyMailClubEditionsSection';
+import { AccountPreviewMode, fetchMyStampBooklet } from '../../utils/passportStampsClient';
+import { fetchMyMailClubEditions } from '../../utils/mailClubEditionsClient';
 import { fetchMyArchiveRewards } from '../../utils/archiveRewardsClient';
 import { OfficialShopHeader } from '../OfficialShopHeader';
 import { Footer } from '../Footer';
@@ -1953,6 +1957,7 @@ export const CustomerAccountView: React.FC<
   const [updatingPaymentSubId, setUpdatingPaymentSubId] = useState<string | null>(null);
   const [archiveRewards, setArchiveRewards] = useState<MemberArchiveReward[]>([]);
   const [archiveRewardsLoaded, setArchiveRewardsLoaded] = useState<boolean>(false);
+  const [activeArchiveModalReward, setActiveArchiveModalReward] = useState<MemberArchiveReward | null>(null);
 
   const isAdminAccount = isAdminEmail(loggedEmail);
   const [accountPreviewMode, setAccountPreviewMode] = useState<AccountPreviewMode>('actual');
@@ -2024,6 +2029,89 @@ export const CustomerAccountView: React.FC<
       active = false;
     };
   }, [loggedEmail, completedPostLogs.length, isAdminAccount, accountPreviewMode]);
+
+  const mailClubSeenStorageKey = useMemo(() => {
+    const id = String(fbUser?.uid || loggedEmail || '').trim().toLowerCase();
+    return id ? `sk_mailclub_seen_items_${id}` : '';
+  }, [fbUser?.uid, loggedEmail]);
+  const [mailClubItemKeys, setMailClubItemKeys] = useState<string[]>([]);
+  const [seenMailClubKeys, setSeenMailClubKeys] = useState<string[]>([]);
+  const [seenMailClubReady, setSeenMailClubReady] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!mailClubSeenStorageKey) {
+      setSeenMailClubKeys([]);
+      setSeenMailClubReady(false);
+      return;
+    }
+    try {
+      const raw = localStorage.getItem(mailClubSeenStorageKey);
+      const parsed = raw ? JSON.parse(raw) : [];
+      setSeenMailClubKeys(Array.isArray(parsed) ? parsed.filter((v) => typeof v === 'string') : []);
+    } catch {
+      setSeenMailClubKeys([]);
+    }
+    setSeenMailClubReady(true);
+  }, [mailClubSeenStorageKey]);
+
+  useEffect(() => {
+    const effectiveMode: AccountPreviewMode = isAdminAccount ? accountPreviewMode : 'actual';
+    if (!loggedEmail || !auth.currentUser || effectiveMode !== 'actual') {
+      setMailClubItemKeys([]);
+      return;
+    }
+    let active = true;
+    Promise.all([
+      fetchMyStampBooklet('actual').catch(() => null),
+      fetchMyMailClubEditions('actual').catch(() => null),
+    ]).then(([booklet, editionsRes]) => {
+      if (!active) return;
+      const keys = new Set<string>();
+      for (const s of booklet?.stamps || []) {
+        if (s?.unlocked && s?.id) {
+          keys.add(`stamp:${s.id}`);
+        }
+      }
+      for (const r of archiveRewards) {
+        if (r?.id) {
+          keys.add(`archive:${r.id}`);
+        }
+      }
+      for (const ed of editionsRes?.editions || []) {
+        for (const p of ed?.perks || []) {
+          if (p?.id) {
+            keys.add(`perk:${p.id}`);
+          }
+        }
+        if (ed?.hasNewPerk && ed?.monthKey) {
+          keys.add(`edition_new:${ed.monthKey}`);
+        }
+      }
+      setMailClubItemKeys(Array.from(keys));
+    });
+    return () => {
+      active = false;
+    };
+  }, [loggedEmail, completedPostLogs.length, subscriptions.length, archiveRewards, isAdminAccount, accountPreviewMode]);
+
+  const mailClubUnreadCount = useMemo(() => {
+    if (!seenMailClubReady) return 0;
+    const effectiveMode: AccountPreviewMode = isAdminAccount ? accountPreviewMode : 'actual';
+    if (effectiveMode !== 'actual') return 0;
+    const seenSet = new Set(seenMailClubKeys);
+    return mailClubItemKeys.filter((k) => !seenSet.has(k)).length;
+  }, [seenMailClubReady, seenMailClubKeys, mailClubItemKeys, isAdminAccount, accountPreviewMode]);
+
+  const markMailClubItemsSeen = () => {
+    if (!mailClubSeenStorageKey || mailClubItemKeys.length === 0) return;
+    const merged = Array.from(new Set([...seenMailClubKeys, ...mailClubItemKeys]));
+    setSeenMailClubKeys(merged);
+    try {
+      localStorage.setItem(mailClubSeenStorageKey, JSON.stringify(merged));
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
   const [paymentUpdateSession, setPaymentUpdateSession] = useState<{
     subId: string;
     checkoutId: string;
@@ -3105,7 +3193,7 @@ export const CustomerAccountView: React.FC<
                   setAuthError(formatAuthError(e, 'google'))
                 );
               }}
-              className="w-full py-2.5 px-4 rounded-xl border border-[#D6CEC2] bg-white hover:bg-[#FAF7F2] text-xs font-bold text-[#1E1B18] cursor-pointer"
+              className="w-full py-2.5 px-4 rounded-xl border border-[#D4E0DC] bg-white hover:bg-[#EEF6F3] text-sm font-bold text-[#1E1B18] cursor-pointer transition-colors"
             >
               Continuer avec Google
             </button>
@@ -3118,7 +3206,7 @@ export const CustomerAccountView: React.FC<
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4">
               <div className="min-w-0 flex-1 space-y-0.5">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-[11px] sm:text-xs font-bold text-[#B82E3D] truncate">
+                  <p className="text-sm font-bold text-[#B82E3D] truncate">
                     Mon espace client
                   </p>
                   <div className="flex sm:hidden items-center gap-1.5 shrink-0">
@@ -3130,9 +3218,9 @@ export const CustomerAccountView: React.FC<
                         try { localStorage.removeItem('gazette_user_email'); } catch (e) {}
                         window.location.reload();
                       }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#D6CEC2] bg-[#FAF7F2] hover:bg-white text-[11px] font-bold text-[#1E1B18] cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#D4E0DC] bg-[#F3F8F6] hover:bg-white text-xs font-bold text-[#1E1B18] cursor-pointer whitespace-nowrap"
                     >
-                      <LogOut className="w-3 h-3" />
+                      <LogOut className="w-3.5 h-3.5" />
                       <span>Déconnexion</span>
                     </button>
                   </div>
@@ -3140,7 +3228,7 @@ export const CustomerAccountView: React.FC<
                 <h1 className="font-editorial text-lg sm:text-2xl font-bold text-[#21463A] leading-tight [overflow-wrap:anywhere]">
                   Coucou {profileFirstName.trim() || profileFullName || loggedEmail}{'\u00A0'}!
                 </h1>
-                <p className="text-[11px] sm:text-xs text-[#5C534A] [overflow-wrap:anywhere]">
+                <p className="text-sm text-[#5C534A] [overflow-wrap:anywhere]">
                   {loggedEmail}
                 </p>
               </div>
@@ -3153,9 +3241,9 @@ export const CustomerAccountView: React.FC<
                     try { localStorage.removeItem('gazette_user_email'); } catch (e) {}
                     window.location.reload();
                   }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#D6CEC2] bg-[#FAF7F2] hover:bg-white text-xs font-bold text-[#1E1B18] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-[#D4E0DC] bg-[#F3F8F6] hover:bg-white text-sm font-bold text-[#1E1B18] cursor-pointer transition-colors"
                 >
-                  <LogOut className="w-3.5 h-3.5" />
+                  <LogOut className="w-4 h-4" />
                   <span>Déconnexion</span>
                 </button>
               </div>
@@ -3195,27 +3283,51 @@ export const CustomerAccountView: React.FC<
             ).map((tab) => {
               const Icon = tab.icon;
               const isActive = accountTab === tab.id;
+              const isMailClubTab = tab.id === 'mailclub';
+              const showBadge = isMailClubTab && mailClubUnreadCount > 0;
               return (
                 <button
                   key={tab.id}
                   role="tab"
                   type="button"
                   aria-selected={isActive}
-                  onClick={() => setAccountTab(tab.id)}
-                  className={`rounded-xl p-3 text-left transition-all cursor-pointer border min-w-0 ${
+                  aria-label={
+                    showBadge
+                      ? `${tab.label} — ${mailClubUnreadCount} nouveauté${mailClubUnreadCount > 1 ? 's' : ''}`
+                      : tab.label
+                  }
+                  onClick={() => {
+                    setAccountTab(tab.id);
+                    if (isMailClubTab) {
+                      markMailClubItemsSeen();
+                    }
+                  }}
+                  className={`relative rounded-xl p-3.5 text-left transition-all cursor-pointer border min-w-0 ${
                     isActive
                       ? 'bg-[#21463A] border-[#21463A] text-white shadow-xs'
-                      : 'bg-white hover:bg-[#FAF7F2] border-[#D4E0DC] text-[#21463A]'
+                      : 'bg-white hover:bg-[#EEF6F3] border-[#D4E0DC] text-[#21463A]'
                   }`}
                 >
+                  {showBadge && (
+                    <span
+                      title={`${mailClubUnreadCount} nouveauté${mailClubUnreadCount > 1 ? 's' : ''} dans ton espace Mail Club`}
+                      className={`absolute top-2.5 right-2.5 min-w-[22px] h-[22px] px-1.5 rounded-full text-xs font-bold inline-flex items-center justify-center tabular-nums shadow-xs ${
+                        isActive
+                          ? 'bg-white text-[#21463A]'
+                          : 'bg-[#B82E3D] text-white'
+                      }`}
+                    >
+                      {mailClubUnreadCount > 9 ? '9+' : mailClubUnreadCount}
+                    </span>
+                  )}
                   <div
-                    className={`flex items-center gap-1.5 text-[11px] font-semibold ${
-                      isActive ? 'text-[#E8DFCE]' : 'text-[#5C534A]'
-                    }`}
+                    className={`flex items-center gap-1.5 text-sm font-semibold ${
+                      showBadge ? 'pr-7' : ''
+                    } ${isActive ? 'text-white' : 'text-[#5C534A]'}`}
                   >
                     <Icon
-                      className={`w-3.5 h-3.5 shrink-0 ${
-                        isActive ? 'text-[#F3D27A]' : tab.accent
+                      className={`w-4 h-4 shrink-0 ${
+                        isActive ? 'text-white' : tab.accent
                       }`}
                     />
                     <span className="truncate">{tab.label}</span>
@@ -3223,8 +3335,8 @@ export const CustomerAccountView: React.FC<
                   <div
                     className={`mt-1 truncate ${
                       tab.id === 'orders' || tab.id === 'mailclub'
-                        ? 'text-base sm:text-lg font-bold tabular-nums'
-                        : 'text-xs font-semibold mt-1.5'
+                        ? 'text-lg sm:text-xl font-bold tabular-nums'
+                        : 'text-sm font-semibold mt-1.5'
                     } ${isActive ? 'text-white' : 'text-[#21463A]'}`}
                   >
                     {tab.sub}
@@ -3235,7 +3347,7 @@ export const CustomerAccountView: React.FC<
           </div>
 
           {isAdminAccount && accountTab === 'mailclub' && (
-            <div className="rounded-2xl bg-[#FAF6EE] border border-[#D4E0DC] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="rounded-2xl bg-[#FAF6EE] border border-[#D4E0DC] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
               <span className="font-semibold text-[#21463A]">
                 Aperçu admin du compte :
               </span>
@@ -3252,7 +3364,7 @@ export const CustomerAccountView: React.FC<
                     key={opt.id}
                     type="button"
                     onClick={() => setAccountPreviewMode(opt.id)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer border ${
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer border ${
                       accountPreviewMode === opt.id
                         ? 'bg-[#21463A] text-white border-[#21463A]'
                         : 'bg-white text-[#21463A] border-[#D4E0DC] hover:bg-[#EEF6F3]'
@@ -3324,7 +3436,7 @@ export const CustomerAccountView: React.FC<
             </div>
 
             {isAdminAccount && accountPreviewMode === 'non_subscriber' && (
-              <div className="rounded-xl border border-dashed border-[#D4E0DC] bg-[#FAF6EE]/60 px-4 py-3 text-xs text-[#5C534A]">
+              <div className="rounded-xl border border-dashed border-[#D4E0DC] bg-[#FAF6EE] px-4 py-3 text-sm text-[#5C534A]">
                 Aperçu <strong>Non abonné</strong> : la gazette du Mail Club est masquée, et le carnet de tampons ci-dessous affiche la version découverte.
               </div>
             )}
@@ -3409,7 +3521,7 @@ export const CustomerAccountView: React.FC<
                       >
                         <div className={hasImage ? 'flex gap-3.5 items-start min-w-0' : 'min-w-0 space-y-2'}>
                           {hasImage && (
-                            <div className="w-20 h-20 rounded-xl overflow-hidden bg-[#FAF6EE] border border-[#EFE8DC] shrink-0">
+                            <div className="w-20 h-20 rounded-xl overflow-hidden bg-[#FAF6EE] border border-[#D4E0DC] shrink-0">
                               <img
                                 src={item.imageUrl}
                                 alt={item.title}
@@ -3464,20 +3576,20 @@ export const CustomerAccountView: React.FC<
             )}
 
             {displayedSubscriptions.length > 0 && !effectiveMailClubAccess.hasAccess && !(isAdminAccount && accountPreviewMode === 'non_subscriber') && (
-              <div className="p-3.5 rounded-2xl bg-[#FAF7F2] border border-[#E5DDD0] text-xs text-[#5C534A]">
+              <div className="p-4 rounded-2xl bg-[#FAF6EE] border border-[#D4E0DC] text-sm text-[#5C534A] leading-relaxed">
                 L’espace exclusif du mois à venir est réservé aux membres ayant réglé et conservant un abonnement ou pack actif pour l’édition suivante.
               </div>
             )}
 
             {displayedSubscriptions.length === 0 ? (
-              <div className="p-4 rounded-2xl bg-[#FAF7F2] border border-[#E5DDD0] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <p className="text-xs text-[#5C534A] leading-relaxed">
+              <div className="p-4 sm:p-5 rounded-2xl bg-[#FAF6EE] border border-[#D4E0DC] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <p className="text-sm sm:text-[15px] text-[#5C534A] leading-relaxed">
                   Tu n’as pas encore d’abonnement actif au Mail Club Sticky. Reçois chaque mois mes créations papeterie et débloque tous les jeux et l’Avent !
                 </p>
                 <button
                   type="button"
                   onClick={nav.onSwitchToMailClub}
-                  className="px-4 py-2 rounded-full bg-[#B82E3D] hover:bg-[#9C2331] text-white text-xs font-bold cursor-pointer shrink-0"
+                  className="px-5 py-2.5 rounded-full bg-[#B82E3D] hover:bg-[#9C2331] text-white text-sm font-bold cursor-pointer shrink-0 transition-colors"
                 >
                   Rejoindre le Mail Club
                 </button>
@@ -3554,13 +3666,13 @@ export const CustomerAccountView: React.FC<
                   return (
                     <div
                       key={sub.id}
-                      className="rounded-2xl bg-[#FAF7F2]/80 border border-[#E5DDD0] p-4 sm:p-5 space-y-3.5"
+                      className="rounded-2xl bg-[#F3F8F6] border border-[#D4E0DC] p-4 sm:p-5 space-y-3.5"
                     >
                       {/* En-tête épuré sans empilement de pastilles */}
                       <div className="space-y-1.5">
-                        <div className="flex items-center justify-between gap-2 text-[11px] text-[#7D746A]">
+                        <div className="flex items-center justify-between gap-2 text-sm text-[#5C534A]">
                           <p className="min-w-0 truncate">
-                            <span className="font-postal-mono font-semibold text-[#5C534A]">
+                            <span className="font-postal-mono font-semibold text-[#21463A]">
                               {sub.subscriptionNumber}
                             </span>
                             {sub.startMonthLabel && (
@@ -3579,10 +3691,10 @@ export const CustomerAccountView: React.FC<
                         </div>
 
                         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                          <h3 className="font-editorial text-lg sm:text-xl font-bold text-[#21463A] leading-snug">
+                          <h3 className="font-editorial text-xl sm:text-2xl font-bold text-[#21463A] leading-snug">
                             {replaceVisiteurWithVoyageur(sub.formulaName)}
                           </h3>
-                          <span className="text-sm font-bold text-[#B82E3D] tabular-nums whitespace-nowrap">
+                          <span className="text-base font-bold text-[#B82E3D] tabular-nums whitespace-nowrap">
                             {isGiftedSub
                               ? 'Offert'
                               : `${formatPriceCents(sub.amountCents, sub.currency || 'EUR')}${
@@ -3592,16 +3704,16 @@ export const CustomerAccountView: React.FC<
                         </div>
 
                         {sub.cancelAtPeriodEnd && sub.status !== 'cancelled' && (
-                          <p className="text-[11px] font-semibold text-[#9A5B13]">
+                          <p className="text-sm font-semibold text-[#9A5B13]">
                             Résiliation programmée à la fin de la période en cours
                           </p>
                         )}
                       </div>
 
                       {/* Infos essentielles en lignes légères */}
-                      <dl className="pt-3 border-t border-[#EAE2D3] space-y-1.5 text-xs">
+                      <dl className="pt-3.5 border-t border-[#D4E0DC] space-y-2 text-sm">
                         <div className="flex items-baseline justify-between gap-4">
-                          <dt className="text-[#7D746A] shrink-0">
+                          <dt className="text-[#5C534A] shrink-0">
                             {sub.status === 'paused' || sub.status === 'cancelled' || isOneTimePack
                               ? 'Échéance'
                               : 'Prochain prélèvement'}
@@ -3611,26 +3723,26 @@ export const CustomerAccountView: React.FC<
                           </dd>
                         </div>
                         <div className="flex items-baseline justify-between gap-4">
-                          <dt className="text-[#7D746A] shrink-0">Paiement</dt>
+                          <dt className="text-[#5C534A] shrink-0">Paiement</dt>
                           <dd className="text-[#1E1B18] font-medium text-right truncate">
                             {paymentSummary}
                           </dd>
                         </div>
                         <div className="flex items-baseline justify-between gap-4">
-                          <dt className="text-[#7D746A] shrink-0">Livraison</dt>
+                          <dt className="text-[#5C534A] shrink-0">Livraison</dt>
                           <dd className="text-[#1E1B18] font-medium text-right [overflow-wrap:anywhere]">
                             {sub.customer.addressLine1}, {sub.customer.postalCode} {sub.customer.city} ({sub.customer.countryCode})
                           </dd>
                         </div>
                         {sub.valbrumeAddress && (
                           <div className="flex items-baseline justify-between gap-4 pt-1">
-                            <dt className="text-[#1E5643] font-semibold shrink-0">Adresse Valbrume</dt>
+                            <dt className="text-[#21463A] font-semibold shrink-0">Adresse Valbrume</dt>
                             <dd className="text-right flex items-center justify-end gap-2 flex-wrap">
-                              <span className="text-[#1E5643] font-semibold">{sub.valbrumeAddress}</span>
+                              <span className="text-[#21463A] font-semibold">{sub.valbrumeAddress}</span>
                               <button
                                 type="button"
                                 onClick={() => navigateToPath('/valbrume?maison=1')}
-                                className="text-[#2E7D5B] font-bold hover:underline cursor-pointer whitespace-nowrap"
+                                className="text-[#B82E3D] font-bold hover:underline cursor-pointer whitespace-nowrap"
                               >
                                 Voir sur le plan →
                               </button>
@@ -3640,8 +3752,8 @@ export const CustomerAccountView: React.FC<
                       </dl>
 
                       {/* Pied de carte sobre : factures/historique à gauche, action principale à droite */}
-                      <div className="pt-3 border-t border-[#EAE2D3] flex flex-wrap items-center justify-between gap-2.5">
-                        <div className="flex items-center gap-3 text-xs">
+                      <div className="pt-3.5 border-t border-[#D4E0DC] flex flex-wrap items-center justify-between gap-2.5">
+                        <div className="flex items-center gap-3 text-sm">
                           <button
                             type="button"
                             onClick={() => setExpandedSubHistoryId(isHistoryOpen ? null : sub.id)}
@@ -3651,7 +3763,7 @@ export const CustomerAccountView: React.FC<
                           </button>
                           {latestSubInvoice && (
                             <>
-                              <span className="text-[#D1C7B8]" aria-hidden="true">·</span>
+                              <span className="text-[#D4E0DC]" aria-hidden="true">·</span>
                               <button
                                 type="button"
                                 onClick={() => setActiveSubInvoice(latestSubInvoice)}
@@ -3670,9 +3782,9 @@ export const CustomerAccountView: React.FC<
                                 type="button"
                                 disabled={isBusySub}
                                 onClick={() => handleResumeSubscription(sub)}
-                                className="px-3.5 py-2 rounded-xl bg-[#21463A] hover:bg-[#19362C] text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+                                className="px-4 py-2.5 rounded-xl bg-[#21463A] hover:bg-[#19362C] text-white text-sm font-bold cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
                               >
-                                <PlayCircle className="w-3.5 h-3.5" />
+                                <PlayCircle className="w-4 h-4" />
                                 <span>Reprendre</span>
                               </button>
                             )}
@@ -3691,7 +3803,7 @@ export const CustomerAccountView: React.FC<
                                     handleOpenUpdatePaymentMethod(sub);
                                   }
                                 }}
-                                className="px-3.5 py-2 rounded-xl bg-[#B82E3D] hover:bg-[#9C2331] text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                                className="px-4 py-2.5 rounded-xl bg-[#B82E3D] hover:bg-[#9C2331] text-white text-sm font-bold cursor-pointer whitespace-nowrap"
                               >
                                 Mettre à jour la carte
                               </button>
@@ -3710,7 +3822,7 @@ export const CustomerAccountView: React.FC<
                                   setManageSubId(sub.id);
                                 }
                               }}
-                              className={`px-3.5 py-2 rounded-xl border text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                              className={`px-4 py-2.5 rounded-xl border text-sm font-semibold cursor-pointer inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
                                 isManageOpen
                                   ? 'bg-[#21463A] text-white border-[#21463A]'
                                   : 'bg-white hover:bg-[#EEF6F3] text-[#21463A] border-[#D4E0DC]'
@@ -3718,7 +3830,7 @@ export const CustomerAccountView: React.FC<
                             >
                               <span>{isManageOpen ? 'Fermer la gestion' : 'Gérer l’abonnement'}</span>
                               <ChevronRight
-                                className={`w-3.5 h-3.5 transition-transform ${
+                                className={`w-4 h-4 transition-transform ${
                                   isManageOpen ? 'rotate-90' : ''
                                 }`}
                               />
@@ -4351,7 +4463,7 @@ export const CustomerAccountView: React.FC<
                                           )
                                         )
                                       }
-                                      className="px-2.5 py-1 rounded-lg bg-[#EEF6F3] hover:bg-[#DFECE8] border border-[#C6DAD2] text-[11px] font-bold text-[#21463A] cursor-pointer inline-flex items-center gap-1"
+                                      className="px-2.5 py-1 rounded-lg bg-[#EEF6F3] hover:bg-[#FAF6EE] border border-[#D4E0DC] text-[11px] font-bold text-[#21463A] cursor-pointer inline-flex items-center gap-1"
                                     >
                                       <FileText className="w-3 h-3" />
                                       <span>Facture</span>
@@ -4370,68 +4482,179 @@ export const CustomerAccountView: React.FC<
             )}
           </section>
 
-          {/* Mon carnet de tampons & Archives de Valbrume (sous Mon abonnement Mail Club) */}
-          <div id="compte-tampons" className="space-y-5 min-w-0 max-w-full">
+          {/* Espace unifié Mail Club : Tampons, Éditions & Archives (tout en un, sans onglets) */}
+          <section
+            id="compte-tampons"
+            className="relative rounded-[24px] bg-white border border-[#D4E0DC] overflow-hidden min-w-0 max-w-full"
+          >
+            <HollySprigCorner className="top-2.5 right-2.5 opacity-60 pointer-events-none" />
+            {/* Header blanc épuré, aligné sur Mon abonnement Mail Club */}
+            <div className="px-5 sm:px-6 py-4 bg-white border-b border-[#D4E0DC] flex flex-wrap items-center justify-between gap-3 pr-16 sm:pr-20">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-white border border-[#D4E0DC] flex items-center justify-center shrink-0">
+                  <Mail className="w-5 h-5 text-[#B82E3D]" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="font-editorial text-xl font-bold text-[#21463A] leading-tight">
+                    Mon espace Mail Club
+                  </h3>
+                  <p className="text-sm text-[#5C534A]">
+                    Tampons, éditions & archives de Valbrume
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={nav.onSwitchToPostOffice}
+                className="px-4 py-2 rounded-full bg-white hover:bg-[#21463A] border border-[#D4E0DC] text-[#21463A] hover:text-white text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0"
+              >
+                <span>Bureau de Poste</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 sm:p-6 space-y-5 bg-white">
+              {/* 1. Carnet de tampons (album visuel pleine largeur) */}
               <StampPassportSection
                 userKey={`${fbUser?.uid || loggedEmail}:${mySubscriptions.map((s) => `${s.id}-${s.status}`).join(',')}`}
                 isAdminHint={isAdminAccount}
                 previewMode={isAdminAccount ? accountPreviewMode : 'actual'}
+                embedded
                 onOpenPostOffice={nav.onSwitchToPostOffice}
                 onOpenMailClub={nav.onSwitchToMailClub}
                 onOpenActivity={(code) => navigateToPath(`/poste/${encodeURIComponent(code)}`)}
               />
 
-              {(effectiveMailClubAccess.hasAccess ||
-                (isAdminAccount && accountPreviewMode !== 'non_subscriber') ||
-                archiveRewards.length > 0) && (
-                <div className="rounded-[24px] bg-white border border-[#D4E0DC] p-4 sm:p-6 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="space-y-0.5">
-                      <h3 className="font-editorial text-lg font-semibold text-[#21463A] flex items-center gap-2">
-                        <FileText className="w-4 h-4 text-[#B82E3D]" />
-                        <span>Les archives retrouvées de Valbrume</span>
-                      </h3>
-                      <p className="text-[11px] sm:text-xs text-[#6E655B]">
-                        Documents municipaux authentifiés et conservés durablement dans ta collection.
-                      </p>
+              {/* 2. Mes éditions & Archives côte à côte */}
+              {(() => {
+                const showArchivesPanel =
+                  effectiveMailClubAccess.hasAccess ||
+                  (isAdminAccount && accountPreviewMode !== 'non_subscriber') ||
+                  archiveRewards.length > 0;
+                return (
+                  <div
+                    className={`grid grid-cols-1 ${
+                      showArchivesPanel ? 'lg:grid-cols-2' : ''
+                    } gap-5 items-start`}
+                  >
+                    {/* Mes éditions */}
+                    <div className="rounded-2xl bg-[#F3F8F6] border border-[#D4E0DC] p-4 sm:p-5 space-y-3.5 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <div className="w-7 h-7 rounded-lg bg-white border border-[#D4E0DC] flex items-center justify-center shrink-0">
+                          <Mail className="w-3.5 h-3.5 text-[#21463A]" />
+                        </div>
+                        <h4 className="font-editorial text-base font-bold text-[#21463A]">
+                          Mes éditions
+                        </h4>
+                      </div>
+                      <MyMailClubEditionsSection
+                        userKey={`${fbUser?.uid || loggedEmail}:${mySubscriptions.map((s) => `${s.id}-${s.status}`).join(',')}`}
+                        previewMode={isAdminAccount ? accountPreviewMode : 'actual'}
+                        embedded
+                        onNavigateInternal={(path) => navigateToPath(path)}
+                        onScrollToStamps={() =>
+                          document
+                            .getElementById('compte-tampons')
+                            ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                        }
+                        onOpenArchives={() =>
+                          document
+                            .getElementById('compte-archives-valbrume')
+                            ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                        }
+                        onOpenArchiveReward={(rewardId) => {
+                          const found = archiveRewards.find((r) => r.id === rewardId);
+                          if (found) {
+                            setActiveArchiveModalReward(found);
+                          }
+                        }}
+                      />
+                      {activeArchiveModalReward &&
+                        typeof document !== 'undefined' &&
+                        createPortal(
+                          <div
+                            className="fixed inset-0 z-[9990] bg-black/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
+                            onClick={() => setActiveArchiveModalReward(null)}
+                          >
+                            <div
+                              className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-[24px] bg-white border border-[#D4E0DC] shadow-2xl"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <div className="sticky top-0 z-10 px-5 py-4 bg-white border-b border-[#D4E0DC] flex items-center justify-between gap-3">
+                                <div className="min-w-0">
+                                  <p className="font-postal-mono text-xs uppercase tracking-[0.12em] text-[#B82E3D] font-semibold">
+                                    {activeArchiveModalReward.editionLabel}
+                                  </p>
+                                  <h3 className="font-editorial text-lg sm:text-xl font-bold text-[#21463A] truncate">
+                                    {activeArchiveModalReward.title}
+                                  </h3>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveArchiveModalReward(null)}
+                                  aria-label="Fermer"
+                                  className="p-2 rounded-xl bg-white hover:bg-[#EEF6F3] border border-[#D4E0DC] text-[#21463A] cursor-pointer shrink-0"
+                                >
+                                  <X className="w-5 h-5" />
+                                </button>
+                              </div>
+                              <div className="p-4 sm:p-5">
+                                <ValbrumeArchiveRewardCard
+                                  reward={activeArchiveModalReward}
+                                  compact
+                                />
+                              </div>
+                            </div>
+                          </div>,
+                          document.body
+                        )}
                     </div>
-                    <button
-                      type="button"
-                      onClick={nav.onSwitchToPostOffice}
-                      className="text-xs font-semibold text-[#21463A] hover:text-[#B82E3D] inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <span>Bureau de Poste</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
 
-                  {!archiveRewardsLoaded ? (
-                    <div className="py-6 text-center text-xs text-[#6E655B]">
-                      Chargement de tes archives...
-                    </div>
-                  ) : archiveRewards.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-[#D4E0DC] bg-[#FAF6EE]/60 px-4 py-6 text-center space-y-1.5">
-                      <p className="text-xs font-semibold text-[#37322D]">
-                        Aucun document d’archive retrouvé pour le moment.
-                      </p>
-                      <p className="text-[11px] text-[#6E655B]">
-                        Termine les enquêtes municipales du Bureau de Poste de Valbrume pour enrichir ta collection personnelle.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="space-y-4">
-                      {archiveRewards.map((reward) => (
-                        <ValbrumeArchiveRewardCard
-                          key={reward.id}
-                          reward={reward}
-                          compact
-                        />
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-          </div>
+                    {/* Archives de Valbrume */}
+                    {showArchivesPanel && (
+                      <div
+                        id="compte-archives-valbrume"
+                        className="rounded-2xl bg-[#F3F8F6] border border-[#D4E0DC] p-4 sm:p-5 space-y-3.5 min-w-0"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <div className="w-7 h-7 rounded-lg bg-white border border-[#D4E0DC] flex items-center justify-center shrink-0">
+                              <FileText className="w-3.5 h-3.5 text-[#B82E3D]" />
+                            </div>
+                            <h4 className="font-editorial text-base font-bold text-[#21463A]">
+                              Archives de Valbrume
+                            </h4>
+                          </div>
+                          {archiveRewards.length > 0 && (
+                            <span className="text-sm font-bold text-[#21463A] bg-white border border-[#D4E0DC] rounded-full px-3 py-0.5 tabular-nums shrink-0">
+                              {archiveRewards.length} doc{archiveRewards.length > 1 ? 's' : ''}
+                            </span>
+                          )}
+                        </div>
+                        {!archiveRewardsLoaded ? (
+                          <p className="text-[15px] text-[#5C534A]">Chargement…</p>
+                        ) : archiveRewards.length === 0 ? (
+                          <div className="rounded-xl border border-dashed border-[#D4E0DC] bg-white px-4 py-7 text-center text-[15px] text-[#5C534A]">
+                            Aucun document d’archive débloqué pour le moment.
+                          </div>
+                        ) : (
+                          <div className="space-y-3.5">
+                            {archiveRewards.map((reward) => (
+                              <ValbrumeArchiveRewardCard
+                                key={reward.id}
+                                reward={reward}
+                                compact
+                              />
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+            </div>
+          </section>
           </div>
           )}
 
@@ -4553,7 +4776,7 @@ export const CustomerAccountView: React.FC<
                   <button
                     type="button"
                     onClick={() => handleToggleNewsletter(false)}
-                    className="px-3 sm:px-4 py-2.5 rounded-full border border-[#D6CEC2] bg-white hover:bg-[#FAF7F2] text-xs font-bold text-[#5C534A] cursor-pointer transition-colors whitespace-nowrap text-center"
+                    className="px-3 sm:px-4 py-2.5 rounded-full border border-[#D4E0DC] bg-white hover:bg-[#EEF6F3] text-sm font-bold text-[#5C534A] cursor-pointer transition-colors whitespace-nowrap text-center"
                   >
                     Me désinscrire
                   </button>

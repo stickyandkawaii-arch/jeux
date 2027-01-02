@@ -1007,7 +1007,7 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                     setShowCodePopup(false);
                     onOpenMailClub();
                   }}
-                  className="w-full py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs font-semibold rounded-xl cursor-pointer transition-colors"
+                  className="w-full py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-sm font-semibold rounded-xl cursor-pointer transition-colors"
                 >
                   Découvrir le Mail Club Sticky
                 </button>
@@ -1016,10 +1016,10 @@ export const MemberDashboardView: React.FC<MemberDashboardViewProps> = ({
                   href="https://www.patreon.com/c/Stickyandkawaii62"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5"
+                  className="w-full py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-1.5"
                 >
                   <span>Rejoindre le Mail Club Sticky</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
+                  <ExternalLink className="w-4 h-4" />
                 </a>
               )}
             </div>

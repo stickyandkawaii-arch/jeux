@@ -4878,17 +4878,17 @@ L'Atelier Sticky & Kawaii`;
             <div className="p-4 sm:p-5 bg-[#FAF7F2] border border-[#D4E0DC] rounded-2xl space-y-4 mt-4">
               <div className="space-y-1">
                 <span className="inline-block text-[11px] font-extrabold uppercase tracking-wider text-[#B82E3D]">
-                  Mail Club sans abonnement (1 mois &amp; 3 mois)
+                  Mail Club sans abonnement (1 mois)
                 </span>
                 <h3 className="font-editorial text-lg font-bold text-[#21463A]">
                   Poids du Mail Club pour le calcul des frais de port (variable selon les mois)
                 </h3>
                 <p className="text-xs text-[#5C534A] leading-relaxed">
-                  En abonnement mensuel, les frais de port sont inclus (0 €). Pour les achats <strong>1 mois</strong> ou <strong>3 mois sans abonnement</strong>, le tarif postal est sélectionné automatiquement dans votre grille ci-dessus en fonction du poids du pli (comparé au <em>Poids max (g)</em> de chaque tarif). Vous pouvez définir un poids par défaut et ajuster le poids mois par mois si un numéro est plus lourd.
+                  En abonnement mensuel, les frais de port sont inclus (0 €). Pour l’achat ponctuel <strong>1 mois sans abonnement</strong>, le tarif postal est sélectionné automatiquement dans votre grille ci-dessus en fonction du poids du pli (comparé au <em>Poids max (g)</em> de chaque tarif). Vous pouvez définir un poids par défaut et ajuster le poids mois par mois si un numéro est plus lourd.
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="block space-y-1 bg-white p-3 rounded-xl border border-[#E5DDD0]">
                   <span className="text-xs font-bold text-[#1E1B18]">
                     Poids par défaut · Formule 1 (Voyageur)
@@ -4933,24 +4933,6 @@ L'Atelier Sticky & Kawaii`;
                   </div>
                 </label>
 
-                <label className="block space-y-1 bg-white p-3 rounded-xl border border-[#E5DDD0]">
-                  <span className="text-xs font-bold text-[#1E1B18]">
-                    FDP du Pack 3 mois sans abonnement
-                  </span>
-                  <select
-                    value={settingsDraft.mailClubThreeMonthsShippingMultiplier || 1}
-                    onChange={(e) =>
-                      setSettingsDraft((p) => ({
-                        ...p,
-                        mailClubThreeMonthsShippingMultiplier: Number(e.target.value) === 3 ? 3 : 1,
-                      }))
-                    }
-                    className="w-full px-3 py-1.5 bg-[#FAF7F2] border border-[#D6CEC2] rounded-xl text-xs font-semibold"
-                  >
-                    <option value={1}>1 × tarif postal (selon le poids)</option>
-                    <option value={3}>3 × tarif postal mensuel (3 envois)</option>
-                  </select>
-                </label>
               </div>
 
               <div className="bg-white p-4 rounded-xl border border-[#E5DDD0] space-y-3">

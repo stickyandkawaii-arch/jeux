@@ -2669,6 +2669,10 @@ export interface ShopSubscription {
   startIssueNumber?: number;
   endMonthLabel?: string;
   endIssueNumber?: number;
+  /** Permanent unique Mail Club edition ID(s) linked to this purchase */
+  editionId?: string;
+  editionMonthKey?: string;
+  editionMonthKeys?: string[];
   status: ShopSubscriptionStatus;
   cancelAtPeriodEnd?: boolean;
   customerEmail: string;
@@ -2908,3 +2912,140 @@ export interface MailClubMonthlyExclusive {
   expiresAt: number;
   updatedAt: number;
 }
+
+export type MailClubEditionStatus = 'draft' | 'upcoming' | 'current' | 'past';
+export type MailClubEditionSeries = 'valbrume' | 'snails_gazette';
+export type MailClubFormulaKey = 'voyageur' | 'resident';
+
+export interface MailClubEdition {
+  id: string; // permanent unique ID, e.g. ed_valbrume_2027-01
+  monthKey: string; // YYYY-MM
+  year: number;
+  month: number; // 1..12
+  series: MailClubEditionSeries;
+  themeTitle: string;
+  description?: string;
+  coverImageUrl?: string;
+  galleryUrls?: string[];
+  voyageurContents: string[];
+  residentExtraContents: string[];
+  enrollmentOpenDate?: string; // YYYY-MM-DD
+  enrollmentDeadlineDate?: string; // YYYY-MM-DD
+  shippingPeriodLabel?: string;
+  singleStockVoyageur: number;
+  singleStockResident: number;
+  singleSoldVoyageur: number;
+  singleSoldResident: number;
+  allowSinglePurchase: boolean;
+  publicVisible: boolean;
+  status: MailClubEditionStatus;
+  digitalPerksSummary?: string[];
+  linkedActivityIds?: string[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface MailClubEditionPublicView extends MailClubEdition {
+  effectiveStatus: MailClubEditionStatus;
+  remainingStockVoyageur: number;
+  remainingStockResident: number;
+  availabilityVoyageur: {
+    canPurchase: boolean;
+    reason: 'ok' | 'sold_out' | 'unavailable' | 'past_edition' | 'future_edition';
+    remainingStock: number;
+  };
+  availabilityResident: {
+    canPurchase: boolean;
+    reason: 'ok' | 'sold_out' | 'unavailable' | 'past_edition' | 'future_edition';
+    remainingStock: number;
+  };
+}
+
+export type MailClubDigitalPerkType =
+  | 'wallpaper_desktop'
+  | 'wallpaper_mobile'
+  | 'coloring'
+  | 'illustration'
+  | 'pdf'
+  | 'printable_paper'
+  | 'creator_letter'
+  | 'behind_the_scenes'
+  | 'tutorial'
+  | 'interactive_game'
+  | 'surprise_bonus'
+  | 'link'
+  | 'custom';
+
+export type MailClubDigitalPerkCategory =
+  | 'wallpapers'
+  | 'creative_downloads'
+  | 'games_activities'
+  | 'monthly_investigation'
+  | 'rewards'
+  | 'behind_the_scenes';
+
+export type MailClubDigitalPerkAudience =
+  | 'subscribers_all'
+  | 'subscribers_voyageur'
+  | 'subscribers_resident'
+  | 'buyers_all'
+  | 'buyers_voyageur'
+  | 'buyers_resident';
+
+export interface MailClubDigitalPerkFile {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  uploadedAt: number;
+  /** Internal server storage filename — stripped before returning to public/client */
+  storageName?: string;
+}
+
+export interface MailClubDigitalPerk {
+  id: string;
+  monthKey: string; // YYYY-MM
+  editionId?: string;
+  title: string;
+  description?: string;
+  type: MailClubDigitalPerkType;
+  category: MailClubDigitalPerkCategory;
+  previewImageUrl?: string;
+  files: MailClubDigitalPerkFile[];
+  linkUrl?: string;
+  linkLabel?: string;
+  audience: MailClubDigitalPerkAudience;
+  publishedAt?: number;
+  expiresAt?: number;
+  displayOrder: number;
+  status: 'draft' | 'published';
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface MailClubMemberEditionActivityLink {
+  id: string;
+  label: string;
+  kind: 'post_interaction' | 'stamp' | 'archive';
+  shortCode?: string;
+  url: string;
+  unlocked?: boolean;
+  unlockedAt?: number;
+  accessTier?: 'voyageur' | 'resident' | 'all';
+}
+
+export interface MailClubMemberEditionEntry {
+  monthKey: string;
+  year: number;
+  month: number;
+  monthLabel: string;
+  editionId?: string;
+  themeTitle: string;
+  coverImageUrl?: string;
+  acquiredFormulas: MailClubFormulaKey[];
+  purchaseModes: Array<'recurring' | 'pack_3m' | 'single'>;
+  perks: MailClubDigitalPerk[];
+  activityLinks: MailClubMemberEditionActivityLink[];
+  hasNewPerk: boolean;
+}
+

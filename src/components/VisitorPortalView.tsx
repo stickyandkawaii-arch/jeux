@@ -1240,7 +1240,7 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
                     setLockedModalGame(null);
                     onOpenMailClub();
                   }}
-                  className="w-full py-3 bg-[#C83E4D] hover:bg-[#A9313F] text-white rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                  className="w-full py-3 bg-[#C83E4D] hover:bg-[#A9313F] text-white rounded-xl text-sm font-semibold transition-colors cursor-pointer"
                 >
                   Découvrir le Mail Club Sticky
                 </button>
@@ -1249,7 +1249,7 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
                   href="https://www.patreon.com/c/Stickyandkawaii62"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full py-3 bg-[#C83E4D] hover:bg-[#A9313F] text-white rounded-xl text-xs sm:text-sm font-semibold transition-colors flex items-center justify-center gap-2"
+                  className="w-full py-3 bg-[#C83E4D] hover:bg-[#A9313F] text-white rounded-xl text-sm font-semibold transition-colors flex items-center justify-center gap-2"
                 >
                   <span>Rejoindre le Mail Club Sticky</span>
                   <ExternalLink className="w-4 h-4" />
@@ -1259,7 +1259,7 @@ export const VisitorPortalView: React.FC<VisitorPortalViewProps> = ({
               <button
                 type="button"
                 onClick={() => handleOpenAuth('login')}
-                className="w-full py-2.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+                className="w-full py-2.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] border border-[#D6CEC2] text-[#1E1B18] rounded-xl text-sm font-semibold transition-colors cursor-pointer"
               >
                 Déjà membre ? Me connecter
               </button>

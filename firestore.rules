@@ -1159,7 +1159,7 @@ service cloud.firestore {
           'amountCents', 'baseAmountCents', 'shippingCents', 'shippingLabel',
           'currency', 'interval', 'planType', 'durationMonths',
           'startMonthYear', 'startMonthLabel', 'startIssueNumber',
-          'endMonthLabel', 'endIssueNumber', 'status', 'cancelAtPeriodEnd',
+          'endMonthLabel', 'endIssueNumber', 'editionId', 'editionMonthKey', 'editionMonthKeys', 'status', 'cancelAtPeriodEnd',
           'customerEmail', 'customerUid', 'customer',
           'paymentProvider', 'isGifted', 'giftReason', 'giftPersonalMessage', 'giftAnnouncementSentAt', 'excludeFromRevenue', 'sumupCustomerId', 'sumupPaymentToken', 'sumupCheckoutId',
           'paypalOrderId', 'paypalCaptureId', 'paypalPayerEmail', 'paypalSubscriptionId',
@@ -1187,6 +1187,9 @@ service cloud.firestore {
         (!('startIssueNumber' in data) || (data.startIssueNumber is number && data.startIssueNumber >= 1)) &&
         (!('endMonthLabel' in data) || (data.endMonthLabel is string && data.endMonthLabel.size() <= 60)) &&
         (!('endIssueNumber' in data) || (data.endIssueNumber is number && data.endIssueNumber >= 1)) &&
+        (!('editionId' in data) || (data.editionId is string && data.editionId.size() <= 128)) &&
+        (!('editionMonthKey' in data) || (data.editionMonthKey is string && data.editionMonthKey.size() <= 16)) &&
+        (!('editionMonthKeys' in data) || (data.editionMonthKeys is list && data.editionMonthKeys.size() <= 36)) &&
         data.status in ['active', 'paused', 'past_due', 'cancelled'] &&
         data.customerEmail is string && data.customerEmail.size() >= 3 && data.customerEmail.size() <= 200 &&
         data.customer is map &&

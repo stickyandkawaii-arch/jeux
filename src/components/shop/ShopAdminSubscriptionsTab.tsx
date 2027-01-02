@@ -61,6 +61,8 @@ import {
 import { ShopInvoiceModal } from './ShopInvoiceModal';
 import { ShopAdminManualSubscriptionModal } from './ShopAdminManualSubscriptionModal';
 import { ShopAdminMailClubExclusivesTab } from './bv/ShopAdminMailClubExclusivesTab';
+import { ShopAdminMailClubEditionsTab } from './bv/ShopAdminMailClubEditionsTab';
+import { ShopAdminMailClubDigitalPerksTab } from './bv/ShopAdminMailClubDigitalPerksTab';
 import { navigateToPath } from '../../utils/appRouter';
 
 interface ShopAdminSubscriptionsTabProps {
@@ -71,7 +73,7 @@ interface ShopAdminSubscriptionsTabProps {
   settings: ShopStoreSettings;
   mailClubSettings?: MailClubPageSettings;
   isFirebaseAuthed?: boolean;
-  initialSubView?: 'subscribers' | 'exclusives';
+  initialSubView?: 'subscribers' | 'exclusives' | 'editions' | 'perks';
   onSaveSubscription?: (sub: ShopSubscription) => Promise<void> | void;
   onDeleteSubscription?: (subId: string) => Promise<void> | void;
   onReloadSubscriptions?: () => Promise<void> | void;
@@ -177,7 +179,7 @@ export const ShopAdminSubscriptionsTab: React.FC<ShopAdminSubscriptionsTabProps>
   showToast,
 }) => {
   const currency = settings.currency || 'EUR';
-  const [mailClubSubView, setMailClubSubView] = useState<'subscribers' | 'exclusives'>(initialSubView);
+  const [mailClubSubView, setMailClubSubView] = useState<'subscribers' | 'exclusives' | 'editions' | 'perks'>(initialSubView);
   const [filter, setFilter] = useState<SubFilter>('all');
   const [search, setSearch] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -875,6 +877,30 @@ export const ShopAdminSubscriptionsTab: React.FC<ShopAdminSubscriptionsTabProps>
         </button>
         <button
           type="button"
+          onClick={() => setMailClubSubView('editions')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all ${
+            mailClubSubView === 'editions'
+              ? 'bg-[#21463A] text-white shadow-2xs'
+              : 'bg-[#FAF7F2] hover:bg-[#EFEAE1] text-[#1E1B18]'
+          }`}
+        >
+          <Calendar className="w-3.5 h-3.5" />
+          <span>Éditions &amp; stocks</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMailClubSubView('perks')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all ${
+            mailClubSubView === 'perks'
+              ? 'bg-[#21463A] text-white shadow-2xs'
+              : 'bg-[#FAF7F2] hover:bg-[#EFEAE1] text-[#1E1B18]'
+          }`}
+        >
+          <Download className="w-3.5 h-3.5" />
+          <span>Avantages numériques</span>
+        </button>
+        <button
+          type="button"
           onClick={() => setMailClubSubView('exclusives')}
           className={`px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all ${
             mailClubSubView === 'exclusives'
@@ -887,7 +913,11 @@ export const ShopAdminSubscriptionsTab: React.FC<ShopAdminSubscriptionsTabProps>
         </button>
       </div>
 
-      {mailClubSubView === 'exclusives' ? (
+      {mailClubSubView === 'editions' ? (
+        <ShopAdminMailClubEditionsTab showToast={showToast} />
+      ) : mailClubSubView === 'perks' ? (
+        <ShopAdminMailClubDigitalPerksTab showToast={showToast} />
+      ) : mailClubSubView === 'exclusives' ? (
         <ShopAdminMailClubExclusivesTab showToast={showToast} />
       ) : (
         <>

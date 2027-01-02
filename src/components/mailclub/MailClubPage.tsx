@@ -58,13 +58,21 @@ import { compressImageFileToDataUrl } from '../../utils/imageUpload';
 import { formatPriceCents } from '../../data/defaultShopSettings';
 import {
   computeMailClubDeliverySchedule,
+  getDefaultFranceShippingCents,
   getMailClubPlanAmountCents,
+  resolveMailClubShipmentWeightGrams,
 } from '../../utils/mailClubEdition';
 import { useSiteTheme } from '../../utils/siteTheme';
+import { refreshDynamicMailClubHeroSubtitle } from '../../utils/seasonalNotices';
 import {
   MailClubFormulasGrid,
   resolveFormulaPopupImageUrl,
 } from './MailClubFormulasGrid';
+import { MailClubEditionsShowcase } from './MailClubEditionsShowcase';
+import {
+  PublicMailClubEditionsResponse,
+  fetchPublicMailClubEditions,
+} from '../../utils/mailClubEditionsClient';
 import {
   AdminBvButton,
   DirectEditToggleButton,
@@ -85,7 +93,11 @@ interface MailClubPageProps {
   onSwitchToAccount?: () => void;
   onSwitchToAdvent?: () => void;
   onOpenLoginModal: () => void;
-  onSubscribeFormula?: (formula: MailClubFormula, initialPlan?: ShopSubscriptionPlanType) => void;
+  onSubscribeFormula?: (
+    formula: MailClubFormula,
+    initialPlan?: ShopSubscriptionPlanType,
+    editionContext?: { editionId?: string; editionMonthKey?: string }
+  ) => void;
 }
 
 const ensureOrder = (rawOrder?: MailClubSectionId[]): MailClubSectionId[] => {
@@ -188,6 +200,17 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
   const [highlightsExpanded, setHighlightsExpanded] = useState(false);
   const [activeStepModalIdx, setActiveStepModalIdx] = useState<number | null>(null);
+  const [editionsData, setEditionsData] = useState<PublicMailClubEditionsResponse | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchPublicMailClubEditions().then((data) => {
+      if (active && data) setEditionsData(data);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!editMode) {
@@ -204,6 +227,7 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
       ...JSON.parse(JSON.stringify(settings)),
       sectionsOrder: ensureOrder(settings.sectionsOrder),
       hiddenSections: ensureHidden(settings.hiddenSections),
+      heroSubtitle: refreshDynamicMailClubHeroSubtitle(settings.heroSubtitle || ''),
     });
     setUploadError(null);
     setSaveNotice(null);
@@ -440,7 +464,11 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
               />
               <DirectText
                 editing={isDirectEditing}
-                value={activeData.heroSubtitle}
+                value={
+                  isDirectEditing
+                    ? activeData.heroSubtitle
+                    : refreshDynamicMailClubHeroSubtitle(activeData.heroSubtitle || '')
+                }
                 onChange={(v) => setDraft((p) => ({ ...p, heroSubtitle: v }))}
                 as="p"
                 multiline
@@ -574,11 +602,8 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
       <CandyCaneRibbonTrim />
       <HollySprigCorner className="top-3 right-3 opacity-80 z-10" />
       <HollySprigCorner className="bottom-2 right-2 opacity-45" />
-      <div className="p-4 sm:p-9 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-8 items-start relative z-10">
-        <div className="lg:col-span-6 space-y-2.5 sm:space-y-3">
-          <p className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-[#B82E3D]">
-            {siteTheme === 'classique' ? 'Le concept papier · Édition atelier' : 'Le concept papier · Édition d’hiver'}
-          </p>
+      <div className="px-4 py-4 sm:px-9 sm:py-7 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-8 items-start relative z-10">
+        <div className="lg:col-span-6 space-y-2 sm:space-y-3">
           <DirectText
             editing={isDirectEditing}
             value={activeData.whatIsTitle}
@@ -586,7 +611,7 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
             as="h2"
             multiline
             placeholder="Titre du concept"
-            className="font-editorial text-xl sm:text-3xl font-semibold text-[#21463A]"
+            className="font-editorial text-xl sm:text-3xl font-semibold text-[#21463A] leading-tight"
           />
           <DirectText
             editing={isDirectEditing}
@@ -824,25 +849,35 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
 
   const renderPublicFormulas = () => {
     const baseSchedule1m = computeMailClubDeliverySchedule(Date.now(), 1, activeData);
+    const visibleFormulas = (activeData.formulas || []).filter((f) => !f.hidden);
+    const minOneTimeFrShippingCents =
+      visibleFormulas.length > 0
+        ? Math.min(
+            ...visibleFormulas.map((formula, idx) => {
+              const weightGrams = resolveMailClubShipmentWeightGrams({
+                formula,
+                formulaIndex: idx,
+                startMonthYearKey: baseSchedule1m.startMonthYearKey,
+                storeSettings,
+              });
+              return getDefaultFranceShippingCents(storeSettings?.shippingRules, weightGrams);
+            })
+          )
+        : getDefaultFranceShippingCents(storeSettings?.shippingRules, 0);
     return (
       <section
         id="formules-mail-club"
-        className="bg-white border border-[#E7DEC8] rounded-3xl sm:rounded-[28px] p-3 sm:p-6 lg:p-7 shadow-[0_8px_28px_rgba(33,70,58,0.06)] space-y-3 sm:space-y-4 scroll-mt-6"
+        className="bg-white border border-[#E7DEC8] rounded-3xl sm:rounded-[28px] p-3 sm:p-5 lg:p-6 shadow-[0_8px_28px_rgba(33,70,58,0.06)] space-y-3 sm:space-y-4 scroll-mt-6"
       >
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5 border-b border-[#EFE8DC] pb-3">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5 border-b border-[#EFE8DC] pb-2.5">
           <div className="space-y-0.5 flex-1 min-w-0">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#B82E3D]">
-              {siteTheme === 'classique'
-                ? 'Formules mensuelles ou achats sans abonnement'
-                : 'Formules d’hiver · Abonnement ou sans engagement'}
-            </p>
             <DirectText
               editing={isDirectEditing}
               value={activeData.formulasTitle}
               onChange={(v) => setDraft((p) => ({ ...p, formulasTitle: v }))}
               as="h2"
               placeholder="Titre des formules"
-              className="font-editorial text-xl sm:text-3xl font-semibold text-[#21463A]"
+              className="font-editorial text-xl sm:text-3xl font-semibold text-[#21463A] leading-tight"
             />
             {(activeData.formulasSubtitle || isDirectEditing) && (
               <DirectText
@@ -865,88 +900,99 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
           )}
         </div>
 
-        {/* M+1 EXPEDITION BANNER */}
-        {!activeData.hideScheduleBanner && (
-          <div className="bg-[#EEF6F3] border border-[#CBE0D8] rounded-xl sm:rounded-2xl px-3 py-2 sm:px-4 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-xs text-[#21463A]">
-            <span className="inline-flex items-center gap-1.5 sm:gap-2 font-semibold">
-              <Calendar className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#B82E3D] shrink-0" />
-              <span>
-                Toute commande passée en <strong>{baseSchedule1m.purchaseMonthLabel}</strong> démarre avec le courrier de{' '}
-                <strong>{baseSchedule1m.startMonthLabel}</strong>.
-              </span>
-            </span>
-            <span className="font-postal-mono text-[10.5px] sm:text-[11px] font-bold bg-white/90 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg border border-[#D4E0DC] text-[#21463A]">
-              Prochain courrier : {baseSchedule1m.startMonthLabel}
-            </span>
-          </div>
-        )}
+        {editionsData && !isDirectEditing ? (
+          <MailClubEditionsShowcase
+            editionsData={editionsData}
+            mailClubSettings={activeData}
+            storeSettings={storeSettings}
+            onSubscribeFormula={onSubscribeFormula}
+          />
+        ) : (
+          <>
+            {/* M+1 EXPEDITION BANNER */}
+            {!activeData.hideScheduleBanner && (
+              <div className="bg-[#EEF6F3] border border-[#CBE0D8] rounded-xl sm:rounded-2xl px-3 py-2 sm:px-4 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-xs text-[#21463A]">
+                <span className="inline-flex items-center gap-1.5 sm:gap-2 font-semibold">
+                  <Calendar className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#B82E3D] shrink-0" />
+                  <span>
+                    Toute commande passée en <strong>{baseSchedule1m.purchaseMonthLabel}</strong> démarre avec le courrier de{' '}
+                    <strong>{baseSchedule1m.startMonthLabel}</strong>.
+                  </span>
+                </span>
+                <span className="font-postal-mono text-[10.5px] sm:text-[11px] font-bold bg-white/90 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg border border-[#D4E0DC] text-[#21463A]">
+                  Prochain courrier : {baseSchedule1m.startMonthLabel}
+                </span>
+              </div>
+            )}
 
-        {/* SHIPPING / PRICE DIFFERENCE EXPLANATION BANNER */}
-        {!activeData.hideShippingComparison && (
-          <div className="bg-[#FFF8EB] border border-[#E5C98B] rounded-xl sm:rounded-2xl px-3 py-2 sm:px-4 sm:py-2.5 text-[11px] sm:text-xs">
-            <p className="font-bold text-[#7D4B08]">
-              💡 Pourquoi le tarif diffère entre Abonnement et Achat sans abonnement ?
-            </p>
-            <p className="text-[#5C534A] leading-snug mt-0.5">
-              <strong>Avec abonnement :</strong> frais d’envoi postaux <strong>inclus</strong> dans le prix mensuel (rien à ajouter au paiement).{' '}
-              <strong>Sans abonnement (1 ou 3 mois) :</strong> frais d’envoi <strong>non inclus</strong> (ajoutés au paiement selon le pays, dès 3,50 € en France).
-            </p>
-          </div>
-        )}
+            {/* SHIPPING / PRICE DIFFERENCE EXPLANATION BANNER */}
+            {!activeData.hideShippingComparison && (
+              <div className="bg-[#FFF8EB] border border-[#E5C98B] rounded-xl sm:rounded-2xl px-3 py-2 sm:px-4 sm:py-2.5 text-[11px] sm:text-xs">
+                <p className="font-bold text-[#7D4B08]">
+                  💡 Pourquoi le tarif diffère entre Abonnement et Achat sans abonnement ?
+                </p>
+                <p className="text-[#5C534A] leading-snug mt-0.5">
+                  <strong>Avec abonnement :</strong> frais d’envoi postaux <strong>inclus</strong> dans le prix mensuel (rien à ajouter au paiement).{' '}
+                  <strong>Sans abonnement (1 mois) :</strong> frais d’envoi <strong>non inclus</strong> (ajoutés au paiement selon le pays, dès {formatPriceCents(minOneTimeFrShippingCents, 'EUR')} en France).
+                </p>
+              </div>
+            )}
 
-        <MailClubFormulasGrid
-          mailClubSettings={activeData}
-          storeSettings={storeSettings}
-          isAdmin={isAdmin}
-          editMode={isDirectEditing}
-          onPatchFormula={(formulaId, formulaIndex, patch) => {
-            setDraft((prev) => ({
-              ...prev,
-              formulas: (prev.formulas || []).map((f, i) =>
-                f.id === formulaId || i === formulaIndex ? { ...f, ...patch } : f
-              ),
-            }));
-          }}
-          onUpdateFormulaImage={async (formulaId, formulaIndex, nextImageUrl) => {
-            const nextFormulas = (activeData.formulas || []).map((f, i) =>
-              f.id === formulaId || i === formulaIndex
-                ? {
-                    ...f,
-                    imageUrl: nextImageUrl,
-                    hideImage: !nextImageUrl,
-                    noPopupImage: !nextImageUrl,
-                    thumbnailCrop: nextImageUrl ? f.thumbnailCrop : undefined,
-                  }
-                : f
-            );
-            const nextSettings: MailClubPageSettings = {
-              ...activeData,
-              formulas: nextFormulas,
-              updatedAt: Date.now(),
-            };
-            setDraft(nextSettings);
-            if (!editMode) {
-              await onSaveSettings(nextSettings);
-            }
-          }}
-          onUpdateFormulaCrop={async (formulaId, formulaIndex, nextCrop) => {
-            const nextFormulas = (activeData.formulas || []).map((f, i) =>
-              f.id === formulaId || i === formulaIndex
-                ? { ...f, thumbnailCrop: nextCrop }
-                : f
-            );
-            const nextSettings: MailClubPageSettings = {
-              ...activeData,
-              formulas: nextFormulas,
-              updatedAt: Date.now(),
-            };
-            setDraft(nextSettings);
-            if (!editMode) {
-              await onSaveSettings(nextSettings);
-            }
-          }}
-          onSubscribeFormula={onSubscribeFormula}
-        />
+            <MailClubFormulasGrid
+              mailClubSettings={activeData}
+              storeSettings={storeSettings}
+              isAdmin={isAdmin}
+              editMode={isDirectEditing}
+              onPatchFormula={(formulaId, formulaIndex, patch) => {
+                setDraft((prev) => ({
+                  ...prev,
+                  formulas: (prev.formulas || []).map((f, i) =>
+                    f.id === formulaId || i === formulaIndex ? { ...f, ...patch } : f
+                  ),
+                }));
+              }}
+              onUpdateFormulaImage={async (formulaId, formulaIndex, nextImageUrl) => {
+                const nextFormulas = (activeData.formulas || []).map((f, i) =>
+                  f.id === formulaId || i === formulaIndex
+                    ? {
+                        ...f,
+                        imageUrl: nextImageUrl,
+                        hideImage: !nextImageUrl,
+                        noPopupImage: !nextImageUrl,
+                        thumbnailCrop: nextImageUrl ? f.thumbnailCrop : undefined,
+                      }
+                    : f
+                );
+                const nextSettings: MailClubPageSettings = {
+                  ...activeData,
+                  formulas: nextFormulas,
+                  updatedAt: Date.now(),
+                };
+                setDraft(nextSettings);
+                if (!editMode) {
+                  await onSaveSettings(nextSettings);
+                }
+              }}
+              onUpdateFormulaCrop={async (formulaId, formulaIndex, nextCrop) => {
+                const nextFormulas = (activeData.formulas || []).map((f, i) =>
+                  f.id === formulaId || i === formulaIndex
+                    ? { ...f, thumbnailCrop: nextCrop }
+                    : f
+                );
+                const nextSettings: MailClubPageSettings = {
+                  ...activeData,
+                  formulas: nextFormulas,
+                  updatedAt: Date.now(),
+                };
+                setDraft(nextSettings);
+                if (!editMode) {
+                  await onSaveSettings(nextSettings);
+                }
+              }}
+              onSubscribeFormula={onSubscribeFormula}
+            />
+          </>
+        )}
       </section>
     );
   };
@@ -1464,7 +1510,7 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
               Numérotation des courriers (expédition toujours à M+1)
             </p>
             <p className="text-[11px] text-[#4A5A54]">
-              Ex : le N° 1 est Janvier 2027 → un achat en décembre 2026 expédie le N° 1 (et un pack 3 mois expédie les N° 1 à N° 3).
+              Ex : le N° 1 est Janvier 2027 → un achat d’abonnement en décembre 2026 expédie le N° 1.
             </p>
           </div>
           <span className="text-[11px] font-bold text-[#21463A] bg-white px-3 py-1 rounded-lg border border-[#CBE0D8]">
@@ -1644,17 +1690,6 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
                   />
                   <span>1 mois sans abo (+ FDP)</span>
                 </label>
-                <label className="inline-flex items-center gap-1.5 cursor-pointer font-medium text-[#1E1B18]">
-                  <input
-                    type="checkbox"
-                    checked={formula.allowFixed3Months !== false}
-                    onChange={(e) =>
-                      updateFormula(idx, { allowFixed3Months: e.target.checked })
-                    }
-                    className="accent-[#21463A]"
-                  />
-                  <span>Pack 3 mois sans abo (+ FDP)</span>
-                </label>
               </div>
 
               {/* Visuel de formule (ouvert en popup via le bouton "Découvrir le contenu du mois que tu recevras") */}
@@ -1764,7 +1799,7 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
                     onChange={(e) =>
                       updateFormula(idx, { priceLabel: e.target.value })
                     }
-                    placeholder="Ex : 9 € / mois"
+                    placeholder="Ex : 12 € / mois"
                     className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-lg text-xs font-postal-mono font-semibold"
                   />
                 </div>
@@ -1805,30 +1840,6 @@ export const MailClubPage: React.FC<MailClubPageProps> = ({
                       });
                     }}
                     placeholder={`Défaut : ${(getMailClubPlanAmountCents(formula, 'fixed_1_month') / 100).toFixed(2)} €`}
-                    className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-lg text-xs font-postal-mono font-semibold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#37322D] mb-1">
-                    Prix pack 3 mois sans abonnement (€) — optionnel
-                  </label>
-                  <input
-                    type="number"
-                    step="0.10"
-                    min="0"
-                    value={
-                      typeof formula.threeMonthsPriceCents === 'number' && formula.threeMonthsPriceCents > 0
-                        ? (formula.threeMonthsPriceCents / 100).toFixed(2)
-                        : ''
-                    }
-                    onChange={(e) => {
-                      const val = parseFloat(e.target.value);
-                      updateFormula(idx, {
-                        threeMonthsPriceCents:
-                          Number.isFinite(val) && val > 0 ? Math.round(val * 100) : undefined,
-                      });
-                    }}
-                    placeholder={`Défaut : ${(getMailClubPlanAmountCents(formula, 'fixed_3_months') / 100).toFixed(2)} €`}
                     className="w-full px-3 py-2 bg-white border border-[#D6CEC2] rounded-lg text-xs font-postal-mono font-semibold"
                   />
                 </div>

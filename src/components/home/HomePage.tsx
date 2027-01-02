@@ -84,6 +84,11 @@ import {
   DEFAULT_MAIL_CLUB_IMAGES,
   DEFAULT_MAIL_CLUB_SETTINGS,
 } from '../../data/defaultMailClubSettings';
+import {
+  PublicMailClubEditionsResponse,
+  fetchPublicMailClubEditions,
+} from '../../utils/mailClubEditionsClient';
+import { formatEditionMonthLabel } from '../../utils/mailClubEditionRules';
 import { OfficialShopHeader } from '../OfficialShopHeader';
 import { Footer } from '../Footer';
 import { ScrollToTopButton } from '../ScrollToTopButton';
@@ -201,7 +206,11 @@ interface HomePageProps {
   onResetDraftFromLive?: () => Promise<HomeCloudSaveResult | void> | void;
   onPublishDraftToLive?: () => Promise<HomeCloudSaveResult | void> | void;
   onOpenLoginModal: () => void;
-  onSubscribeFormula?: (formula: MailClubFormula, initialPlan?: ShopSubscriptionPlanType) => void;
+  onSubscribeFormula?: (
+    formula: MailClubFormula,
+    initialPlan?: ShopSubscriptionPlanType,
+    editionContext?: { editionId?: string; editionMonthKey?: string }
+  ) => void;
 }
 
 const CORE_SECTION_IDS: HomeBaseBlockType[] = [
@@ -1400,6 +1409,18 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [showAmbianceBar, setShowAmbianceBar] = useState(false);
   const [draftMailClubFormulas, setDraftMailClubFormulas] = useState<MailClubFormula[] | null>(null);
   const [mailClubFormulasDirty, setMailClubFormulasDirty] = useState(false);
+  const [publicEditionsData, setPublicEditionsData] =
+    useState<PublicMailClubEditionsResponse | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchPublicMailClubEditions().then((data) => {
+      if (active && data) setPublicEditionsData(data);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
   const isDirectEditing = editMode && !previewDraft;
   const [isSaving, setIsSaving] = useState(false);
   const [draftActionConfirm, setDraftActionConfirm] = useState<'reset_from_live' | 'publish_to_live' | null>(null);
@@ -5815,7 +5836,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             </div>
           )}
 
-          <div>
+          <div className="space-y-4">
             <MailClubFormulasGrid
               mailClubSettings={effectiveMailClub}
               storeSettings={storeSettings}
@@ -5874,6 +5895,49 @@ export const HomePage: React.FC<HomePageProps> = ({
               }
               onSubscribeFormula={onSubscribeFormula}
             />
+
+            {!isDirectEditing && (
+              <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={onSwitchToMailClub}
+                  className="w-full sm:w-auto px-6 py-3 rounded-full bg-[#21463A] hover:bg-[#19352C] text-white text-xs sm:text-sm font-bold shadow-sm transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <span>Voir le contenu détaillé et les anciennes éditions</span>
+                  <ChevronRight className="w-4 h-4 shrink-0" />
+                </button>
+
+                {publicEditionsData?.currentEdition &&
+                  (publicEditionsData.currentEdition.availabilityVoyageur.canPurchase ||
+                    publicEditionsData.currentEdition.availabilityResident.canPurchase) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (typeof window !== 'undefined') {
+                          window.history.pushState({}, '', '/mailclub#edition-du-mois');
+                        }
+                        onSwitchToMailClub();
+                        setTimeout(() => {
+                          document
+                            .getElementById('edition-du-mois')
+                            ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }, 200);
+                      }}
+                      className="w-full sm:w-auto px-5 py-2.5 rounded-full bg-white hover:bg-[#FAF6EE] border border-[#21463A]/35 text-xs font-bold text-[#21463A] hover:text-[#B82E3D] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <span>
+                        L’édition de{' '}
+                        {formatEditionMonthLabel(
+                          publicEditionsData.currentEdition.monthKey,
+                          false
+                        )}{' '}
+                        à l’unité
+                      </span>
+                      <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                    </button>
+                  )}
+              </div>
+            )}
           </div>
         </div>
       </section>
@@ -7337,11 +7401,8 @@ export const HomePage: React.FC<HomePageProps> = ({
               formula.colorTheme || (idx % 2 === 0 ? 'crimson' : 'pine');
             const fallbackOneShotOptions =
               idx % 2 === 0
-                ? [
-                    { label: 'À l’unité', price: '11,90 €' },
-                    { label: 'Pack 3 mois', price: '32,90 €' },
-                  ]
-                : [{ label: 'À l’unité', price: '15,90 €' }];
+                ? [{ label: 'À l’unité', price: '12,00 €' }]
+                : [{ label: 'À l’unité', price: '16,00 €' }];
             const oneShotList = Array.isArray(formula.oneShotOptions)
               ? formula.oneShotOptions
               : fallbackOneShotOptions;

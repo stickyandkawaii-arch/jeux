@@ -121,8 +121,7 @@ export const DEFAULT_CLUB_FORMULAS_BLOCK: HomeCustomBlock = {
       ctaUrl: 'https://www.patreon.com/c/Stickyandkawaii62',
       oneShotBadge: 'SANS ABONNEMENT',
       oneShotOptions: [
-        { label: 'À l’unité', price: '11,90 €' },
-        { label: 'Pack 3 mois', price: '32,90 €' },
+        { label: 'À l’unité', price: '12,00 €' },
       ],
       oneShotNote: '',
       oneShotCtaLabel: 'Je choisis',

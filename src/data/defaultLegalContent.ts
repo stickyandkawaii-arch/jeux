@@ -287,7 +287,7 @@ Sticky & Kawaii`,
 Ton inscription au Mail Club ({formule} · {numero_abonnement}) arrive à la fin de sa période ce mois-ci ({fin_droit_mail_club}).
 J'espère de tout cœur que recevoir tes enveloppes illustrées t'a apporté autant de joie que j'en ai eu à les imaginer et les préparer à la main pour toi !
 
-Si tu souhaites continuer l'aventure avec nous et ne pas manquer le prochain numéro du mois suivant, tu peux renouveler ton Mail Club (pour 1 mois, 3 mois ou en abonnement mensuel avec frais de port inclus) directement ici :
+Si tu souhaites continuer l'aventure avec nous et ne pas manquer le prochain numéro du mois suivant, tu peux reprendre le Mail Club (pour 1 mois ou en abonnement mensuel avec frais de port inclus) directement ici :
 https://stickyandkawaii.eu/mailclub
 
 Merci infiniment d'avoir fait partie du Mail Club Sticky, et j'espère te retrouver très vite dans ta boîte aux lettres !

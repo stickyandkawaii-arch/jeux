@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import * as pdfjsLib from 'pdfjs-dist';
 import {
   Download,
   Eye,
@@ -14,26 +15,37 @@ import {
 import { MemberArchiveReward } from '../../types';
 import { fetchProtectedArchiveBlob } from '../../utils/archiveRewardsClient';
 
+if (typeof window !== 'undefined' && pdfjsLib.GlobalWorkerOptions) {
+  pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.js';
+}
+
 interface ValbrumeArchiveRewardCardProps {
   reward: MemberArchiveReward;
   isAdmin?: boolean;
   onRewardUpdated?: (updated: MemberArchiveReward) => void;
   compact?: boolean;
+  autoOpenViewer?: boolean;
 }
 
 export const ValbrumeArchiveRewardCard: React.FC<ValbrumeArchiveRewardCardProps> = ({
   reward,
   compact = false,
+  autoOpenViewer = false,
 }) => {
   const [hasPng, setHasPng] = useState<boolean>(Boolean(reward.hasPng));
   const [hasPdf, setHasPdf] = useState<boolean>(Boolean(reward.hasPdf));
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [pdfBytes, setPdfBytes] = useState<ArrayBuffer | null>(null);
+  const [pdfNumPages, setPdfNumPages] = useState<number>(0);
+  const [renderingPdf, setRenderingPdf] = useState<boolean>(false);
   const [loadingPreview, setLoadingPreview] = useState<boolean>(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [downloadingPdf, setDownloadingPdf] = useState<boolean>(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [showViewer, setShowViewer] = useState<boolean>(false);
   const [zoomed, setZoomed] = useState<boolean>(false);
+  const pdfContainerRef = useRef<HTMLDivElement | null>(null);
+  const viewerScrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setHasPng(Boolean(reward.hasPng));
@@ -88,10 +100,118 @@ export const ValbrumeArchiveRewardCard: React.FC<ValbrumeArchiveRewardCardProps>
     return () => window.removeEventListener('keydown', onKey);
   }, [showViewer]);
 
+  // Render PDF bytes directly onto canvas pages inside the popup (never triggers download)
+  useEffect(() => {
+    if (!showViewer || previewUrl || !pdfBytes) return;
+    let cancelled = false;
+    let loadingTask: pdfjsLib.PDFDocumentLoadingTask | null = null;
+    setRenderingPdf(true);
+
+    const renderPages = async () => {
+      try {
+        const container = pdfContainerRef.current;
+        if (!container) return;
+
+        loadingTask = pdfjsLib.getDocument({
+          data: new Uint8Array(pdfBytes.slice(0)),
+          cMapUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/',
+          cMapPacked: true,
+        });
+        const pdfDoc = await loadingTask.promise;
+        if (cancelled) return;
+        setPdfNumPages(pdfDoc.numPages);
+
+        const viewportWidth =
+          viewerScrollRef.current?.clientWidth ||
+          (typeof window !== 'undefined' ? window.innerWidth : 700);
+        const pad = viewportWidth < 640 ? 24 : 64;
+        const baseWidth = Math.max(260, Math.min(860, viewportWidth - pad));
+        const zoomFactor = zoomed ? 1.6 : 1;
+        const deviceDpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        const fragment = document.createDocumentFragment();
+        for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum++) {
+          if (cancelled) return;
+          const page = await pdfDoc.getPage(pageNum);
+          if (cancelled) return;
+
+          const baseViewport = page.getViewport({ scale: 1 });
+          const fitScale = (baseWidth / baseViewport.width) * zoomFactor;
+          const viewport = page.getViewport({ scale: fitScale });
+          const maxDim = Math.max(viewport.width, viewport.height, 1);
+          const effectiveDpr = Math.min(deviceDpr, 4096 / maxDim);
+
+          const wrapper = document.createElement('div');
+          wrapper.className =
+            'bg-white rounded-xl shadow-xl border border-white/20 overflow-hidden mx-auto';
+          wrapper.style.width = `${Math.floor(viewport.width)}px`;
+
+          if (pdfDoc.numPages > 1) {
+            const badge = document.createElement('div');
+            badge.className =
+              'px-3 py-1.5 bg-[#F3F8F6] border-b border-[#D4E0DC] text-xs font-semibold text-[#21463A]';
+            badge.textContent = `Page ${pageNum} / ${pdfDoc.numPages}`;
+            wrapper.appendChild(badge);
+          }
+
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.floor(viewport.width * effectiveDpr);
+          canvas.height = Math.floor(viewport.height * effectiveDpr);
+          canvas.style.width = `${Math.floor(viewport.width)}px`;
+          canvas.style.height = `${Math.floor(viewport.height)}px`;
+          canvas.className = 'block';
+
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.setTransform(effectiveDpr, 0, 0, effectiveDpr, 0, 0);
+            await page.render({ canvasContext: ctx, viewport }).promise;
+          }
+          wrapper.appendChild(canvas);
+          fragment.appendChild(wrapper);
+        }
+
+        if (!cancelled && pdfContainerRef.current) {
+          pdfContainerRef.current.innerHTML = '';
+          pdfContainerRef.current.appendChild(fragment);
+        }
+      } catch (err: any) {
+        if (!cancelled) {
+          setActionError(err?.message || 'Impossible d’afficher l’aperçu du PDF.');
+        }
+      } finally {
+        if (!cancelled) setRenderingPdf(false);
+      }
+    };
+
+    void renderPages();
+    return () => {
+      cancelled = true;
+      if (loadingTask) {
+        void loadingTask.destroy();
+      }
+    };
+  }, [showViewer, previewUrl, pdfBytes, zoomed]);
+
   const handleOpenViewer = async () => {
     setActionError(null);
     if (!hasPng && hasPdf) {
-      await handleDownloadPdf();
+      if (pdfBytes) {
+        setZoomed(false);
+        setShowViewer(true);
+        return;
+      }
+      try {
+        setLoadingPreview(true);
+        const blob = await fetchProtectedArchiveBlob(reward.id, 'pdf');
+        const buf = await blob.arrayBuffer();
+        setPdfBytes(buf);
+        setZoomed(false);
+        setShowViewer(true);
+      } catch (err: any) {
+        setActionError(err?.message || 'Impossible d’ouvrir le document.');
+      } finally {
+        setLoadingPreview(false);
+      }
       return;
     }
     if (previewUrl) {
@@ -113,6 +233,14 @@ export const ValbrumeArchiveRewardCard: React.FC<ValbrumeArchiveRewardCardProps>
       setLoadingPreview(false);
     }
   };
+
+  useEffect(() => {
+    if (!autoOpenViewer) return;
+    if (hasPng || hasPdf) {
+      void handleOpenViewer();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoOpenViewer, reward.id]);
 
   const handleDownloadPdf = async () => {
     if (downloadingPdf) return;
@@ -145,22 +273,84 @@ export const ValbrumeArchiveRewardCard: React.FC<ValbrumeArchiveRewardCardProps>
   });
 
   return (
-    <div className="rounded-2xl border border-[#D4E0DC] bg-white overflow-hidden shadow-xs">
-      <div className="px-4 sm:px-6 py-3.5 bg-[#21463A] text-white flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <FileText className="w-4 h-4 text-[#F3D27A] shrink-0" />
-          <h3 className="font-editorial text-sm sm:text-base font-semibold truncate">
-            {reward.title}
-          </h3>
+    <div
+      className={
+        compact
+          ? 'rounded-2xl border border-[#D4E0DC] bg-white overflow-hidden shadow-xs transition-shadow hover:shadow-sm'
+          : 'rounded-2xl border border-[#D4E0DC] bg-white overflow-hidden shadow-xs'
+      }
+    >
+      {!compact && (
+        <div className="px-4 sm:px-6 py-3.5 bg-[#21463A] text-white flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <FileText className="w-4 h-4 text-[#F3D27A] shrink-0" />
+            <h3 className="font-editorial text-sm sm:text-base font-semibold truncate">
+              {reward.title}
+            </h3>
+          </div>
+          <span className="font-postal-mono text-[10px] sm:text-[11px] text-[#F3D27A] whitespace-nowrap shrink-0">
+            {reward.editionLabel} · Obtenu le {awardedDateLabel}
+          </span>
         </div>
-        <span className="font-postal-mono text-[10px] sm:text-[11px] text-[#F3D27A] whitespace-nowrap shrink-0">
-          {reward.editionLabel} · Obtenu le {awardedDateLabel}
-        </span>
-      </div>
+      )}
 
-      <div className={`p-4 sm:p-6 ${compact ? 'space-y-4' : 'space-y-5'}`}>
-        {/* Protected PNG Preview */}
-        {loadingPreview ? (
+      <div className={compact ? 'p-4 space-y-3.5' : 'p-4 sm:p-6 space-y-5'}>
+        {/* Compact visual header with thumbnail or illustrated PDF sheet */}
+        {compact ? (
+          <div className="flex items-center gap-3.5">
+            {loadingPreview ? (
+              <div className="w-16 h-20 rounded-xl border border-[#D4E0DC] bg-[#F3F8F6] flex items-center justify-center shrink-0">
+                <Loader2 className="w-5 h-5 animate-spin text-[#21463A]" />
+              </div>
+            ) : previewUrl ? (
+              <button
+                type="button"
+                onClick={handleOpenViewer}
+                aria-label="Agrandir le document"
+                className="group relative w-16 h-20 rounded-xl overflow-hidden border border-[#D4E0DC] bg-white shrink-0 cursor-zoom-in shadow-xs"
+              >
+                <img
+                  src={previewUrl}
+                  alt={reward.title}
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                />
+                <span className="absolute bottom-1 right-1 w-5 h-5 rounded-md bg-[#21463A]/85 text-white flex items-center justify-center">
+                  <ZoomIn className="w-3 h-3" />
+                </span>
+              </button>
+            ) : hasPdf ? (
+              <button
+                type="button"
+                onClick={handleOpenViewer}
+                aria-label="Ouvrir le PDF"
+                className="relative w-16 h-20 rounded-xl border border-[#D4E0DC] bg-[#EEF6F3] flex flex-col items-center justify-center gap-1 shrink-0 cursor-pointer hover:border-[#21463A] transition-colors"
+              >
+                <FileText className="w-6 h-6 text-[#21463A]" />
+                <span className="text-[11px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#B82E3D] text-white">
+                  PDF
+                </span>
+              </button>
+            ) : (
+              <div className="w-16 h-20 rounded-xl border border-dashed border-[#D4E0DC] bg-[#FAF6EE] flex items-center justify-center shrink-0">
+                <Lock className="w-5 h-5 text-[#6E655B]" />
+              </div>
+            )}
+
+            <div className="min-w-0 flex-1 space-y-1">
+              <p className="font-postal-mono text-xs font-semibold uppercase tracking-[0.06em] text-[#B82E3D]">
+                {reward.editionLabel}
+              </p>
+              <h3 className="font-editorial text-[17px] font-bold text-[#21463A] leading-snug">
+                {reward.title}
+              </h3>
+              <p className="text-sm text-[#5C534A]">
+                {previewUrl || hasPdf
+                  ? `Obtenu le ${awardedDateLabel}`
+                  : previewError || 'En cours de dépôt par la mairie.'}
+              </p>
+            </div>
+          </div>
+        ) : loadingPreview ? (
           <div className="h-44 rounded-xl border border-[#D4E0DC] bg-[#F3F8F6] flex flex-col items-center justify-center gap-2 text-xs text-[#6E655B]">
             <Loader2 className="w-5 h-5 animate-spin text-[#21463A]" />
             <span>Chargement sécurisé de l’archive...</span>
@@ -176,9 +366,7 @@ export const ValbrumeArchiveRewardCard: React.FC<ValbrumeArchiveRewardCardProps>
               <img
                 src={previewUrl}
                 alt={reward.title}
-                className={`w-full object-contain mx-auto transition-transform duration-200 group-hover:scale-[1.01] ${
-                  compact ? 'max-h-[260px]' : 'max-h-[420px]'
-                }`}
+                className="w-full max-h-[420px] object-contain mx-auto transition-transform duration-200 group-hover:scale-[1.01]"
               />
               <span className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#21463A]/85 text-white text-[11px] font-semibold shadow-sm pointer-events-none">
                 <ZoomIn className="w-3.5 h-3.5" />
@@ -220,17 +408,21 @@ export const ValbrumeArchiveRewardCard: React.FC<ValbrumeArchiveRewardCardProps>
             type="button"
             onClick={handleOpenViewer}
             disabled={(!hasPng && !hasPdf) || loadingPreview}
-            className="px-4 py-2.5 rounded-xl bg-[#21463A] hover:bg-[#19362C] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-2 transition-colors"
+            className={`${
+              compact ? 'flex-1 justify-center px-3.5 py-2.5 rounded-full' : 'px-4 py-2.5 rounded-xl'
+            } bg-[#21463A] hover:bg-[#19362C] disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold cursor-pointer inline-flex items-center gap-1.5 transition-colors whitespace-nowrap`}
           >
             <Eye className="w-4 h-4 shrink-0" />
-            <span>Consulter le document</span>
+            <span>{compact ? 'Consulter' : 'Consulter le document'}</span>
           </button>
 
           <button
             type="button"
             onClick={handleDownloadPdf}
             disabled={!hasPdf || downloadingPdf}
-            className="px-4 py-2.5 rounded-xl bg-[#B82E3D] hover:bg-[#9B2331] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-2 transition-colors"
+            className={`${
+              compact ? 'flex-1 justify-center px-3.5 py-2.5 rounded-full' : 'px-4 py-2.5 rounded-xl'
+            } bg-[#B82E3D] hover:bg-[#9B2331] disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold cursor-pointer inline-flex items-center gap-1.5 transition-colors whitespace-nowrap`}
           >
             {downloadingPdf ? (
               <Loader2 className="w-4 h-4 animate-spin shrink-0" />
@@ -238,9 +430,11 @@ export const ValbrumeArchiveRewardCard: React.FC<ValbrumeArchiveRewardCardProps>
               <Download className="w-4 h-4 shrink-0" />
             )}
             <span>
-              {reward.id === 'valbrume-janvier-rapport-1932'
-                ? 'Télécharger le document (PDF)'
-                : 'Télécharger le plan (PDF)'}
+              {compact
+                ? 'Télécharger PDF'
+                : reward.id === 'valbrume-janvier-rapport-1932'
+                  ? 'Télécharger le document (PDF)'
+                  : 'Télécharger le plan (PDF)'}
             </span>
           </button>
         </div>
@@ -253,9 +447,9 @@ export const ValbrumeArchiveRewardCard: React.FC<ValbrumeArchiveRewardCardProps>
         )}
       </div>
 
-      {/* Fullscreen Zoomable Lightbox Viewer (PNG) */}
+      {/* Fullscreen Zoomable Lightbox Viewer (PNG or canvas-rendered PDF) */}
       {showViewer &&
-        previewUrl &&
+        (previewUrl || pdfBytes) &&
         typeof document !== 'undefined' &&
         createPortal(
           <div
@@ -273,7 +467,10 @@ export const ValbrumeArchiveRewardCard: React.FC<ValbrumeArchiveRewardCardProps>
                 <p className="font-editorial text-sm sm:text-base font-semibold truncate">
                   {reward.title}
                 </p>
-                <p className="text-[11px] text-white/70">{reward.editionLabel}</p>
+                <p className="text-xs text-white/75">
+                  {reward.editionLabel}
+                  {!previewUrl && pdfNumPages > 0 ? ` · ${pdfNumPages} page${pdfNumPages > 1 ? 's' : ''}` : ''}
+                </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <button
@@ -291,7 +488,7 @@ export const ValbrumeArchiveRewardCard: React.FC<ValbrumeArchiveRewardCardProps>
                     className="px-3 py-1.5 rounded-lg bg-[#B82E3D] hover:bg-[#9B2331] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Download className="w-4 h-4" />
-                    <span className="hidden sm:inline">PDF</span>
+                    <span className="hidden sm:inline">Télécharger PDF</span>
                   </button>
                 )}
                 <button
@@ -309,21 +506,40 @@ export const ValbrumeArchiveRewardCard: React.FC<ValbrumeArchiveRewardCardProps>
             </div>
 
             <div
-              className={`flex-1 overflow-auto p-4 sm:p-8 flex ${
-                zoomed ? 'items-start justify-start' : 'items-center justify-center'
+              ref={viewerScrollRef}
+              className={`flex-1 overflow-auto p-3 sm:p-6 flex flex-col ${
+                zoomed ? 'items-start' : 'items-center'
               }`}
               onClick={(e) => e.stopPropagation()}
             >
-              <img
-                src={previewUrl}
-                alt={reward.title}
-                onClick={() => setZoomed((z) => !z)}
-                className={
-                  zoomed
-                    ? 'max-w-none w-[160%] sm:w-[130%] h-auto bg-white rounded-lg shadow-2xl cursor-zoom-out'
-                    : 'max-w-full max-h-[85vh] object-contain bg-white rounded-lg shadow-2xl cursor-zoom-in'
-                }
-              />
+              {previewUrl ? (
+                <img
+                  src={previewUrl}
+                  alt={reward.title}
+                  onClick={() => setZoomed((z) => !z)}
+                  className={
+                    zoomed
+                      ? 'max-w-none w-[160%] sm:w-[130%] h-auto bg-white rounded-lg shadow-2xl cursor-zoom-out'
+                      : 'max-w-full max-h-[85vh] object-contain bg-white rounded-lg shadow-2xl cursor-zoom-in'
+                  }
+                />
+              ) : (
+                <div className="w-full flex flex-col items-center gap-4">
+                  {renderingPdf && (
+                    <div className="py-12 flex items-center gap-2 text-white text-sm">
+                      <Loader2 className="w-5 h-5 animate-spin" />
+                      <span>Chargement de l’aperçu…</span>
+                    </div>
+                  )}
+                  <div
+                    ref={pdfContainerRef}
+                    onClick={() => setZoomed((z) => !z)}
+                    className={`flex flex-col gap-5 ${
+                      zoomed ? 'cursor-zoom-out' : 'cursor-zoom-in'
+                    }`}
+                  />
+                </div>
+              )}
             </div>
           </div>,
           document.body

@@ -329,17 +329,17 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
 
         {/* Clean Responsive Top Navigation Bar */}
         <div className="bg-white/95 border-b border-[#D4E0DC]">
-          <div className="max-w-7xl mx-auto px-4 sm:px-8 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="max-w-5xl mx-auto px-6 sm:px-10 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <button
               type="button"
               onClick={() => onSelectInteraction(null)}
-              className="text-xs font-semibold text-[#37322D] hover:text-[#C83E4D] flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              className="text-sm font-semibold text-[#37322D] hover:text-[#B82E3D] flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
             >
               <ArrowLeft className="w-4 h-4 shrink-0" />
               <span>Bureau de Poste Virtuel</span>
             </button>
 
-            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+            <div className="flex flex-wrap items-center gap-3 sm:gap-4">
               {isAdmin && (
                 <button
                   type="button"
@@ -347,9 +347,9 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                     setEditingInteraction(activeInteraction);
                     setAdminView('create');
                   }}
-                  className="px-3 sm:px-3.5 py-1.5 bg-[#FAF7F2] hover:bg-[#EFEAE1] text-[#1E1B18] border border-[#D6CEC2] text-xs font-semibold rounded-lg cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
+                  className="px-3.5 py-1.5 bg-[#FAF6EE] hover:bg-[#EEF6F3] text-[#21463A] border border-[#D4E0DC] text-sm font-semibold rounded-lg cursor-pointer flex items-center gap-1.5 whitespace-nowrap transition-colors"
                 >
-                  <Edit3 className="w-3.5 h-3.5 text-[#C83E4D] shrink-0" />
+                  <Edit3 className="w-3.5 h-3.5 text-[#B82E3D] shrink-0" />
                   <span>
                     {activeInteraction.interactionType === 'municipal_report'
                       ? 'Modifier / Signature du maire'
@@ -361,7 +361,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                 <button
                   type="button"
                   onClick={onSwitchToMailClub}
-                  className="text-xs font-semibold text-[#6E655B] hover:text-[#C83E4D] cursor-pointer whitespace-nowrap flex items-center gap-1"
+                  className="text-sm font-semibold text-[#5C534A] hover:text-[#B82E3D] cursor-pointer whitespace-nowrap flex items-center gap-1"
                 >
                   <Sparkles className="w-3.5 h-3.5 shrink-0" />
                   <span>Le Mail Club</span>
@@ -373,7 +373,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                   e.preventDefault();
                   onSwitchToGames();
                 }}
-                className="text-xs font-semibold text-[#6E655B] hover:text-[#1E1B18] cursor-pointer whitespace-nowrap"
+                className="text-sm font-semibold text-[#5C534A] hover:text-[#21463A] cursor-pointer whitespace-nowrap"
               >
                 Salon des Jeux
               </a>
@@ -381,7 +381,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                 <button
                   type="button"
                   onClick={onOpenLoginModal}
-                  className="px-3.5 py-1.5 bg-[#1E1B18] text-white text-xs font-semibold rounded-lg cursor-pointer whitespace-nowrap"
+                  className="px-4 py-1.5 bg-[#21463A] hover:bg-[#19362C] text-white text-sm font-semibold rounded-lg cursor-pointer whitespace-nowrap"
                 >
                   Connexion
                 </button>
@@ -419,7 +419,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                   <button
                     type="button"
                     onClick={onOpenLoginModal}
-                    className="px-5 py-2.5 bg-[#21463A] hover:bg-[#19362C] text-white text-xs font-semibold rounded-xl cursor-pointer transition-colors"
+                    className="px-5 py-2.5 bg-[#21463A] hover:bg-[#19362C] text-white text-sm font-semibold rounded-xl cursor-pointer transition-colors"
                   >
                     Me connecter
                   </button>
@@ -429,7 +429,7 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                     <button
                       type="button"
                       onClick={onSwitchToMailClub}
-                      className="px-5 py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-xs font-semibold rounded-xl inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                      className="px-5 py-2.5 bg-[#C83E4D] hover:bg-[#A9313F] text-white text-sm font-semibold rounded-xl inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                     >
                       <span>Découvrir le Mail Club</span>
                     </button>
@@ -438,10 +438,10 @@ export const PostOfficePortal: React.FC<PostOfficePortalProps> = ({
                       href="https://www.patreon.com/c/Stickyandkawaii62"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="px-5 py-2.5 bg-[#C83E4D] text-white text-xs font-semibold rounded-xl inline-flex items-center justify-center gap-1.5"
+                      className="px-5 py-2.5 bg-[#C83E4D] text-white text-sm font-semibold rounded-xl inline-flex items-center justify-center gap-1.5"
                     >
                       <span>Rejoindre le Mail Club</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
+                      <ExternalLink className="w-4 h-4" />
                     </a>
                   ))}
               </div>

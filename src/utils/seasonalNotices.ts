@@ -278,3 +278,30 @@ export function getMailClubDeadlineAlert(
     deadlineShort: `${lastDayStr}-${monthNum}`,
   };
 }
+
+/**
+ * Replaces the expired pre-launch sentence ("L'aventure commence en janvier 2027 !
+ * Abonne-toi avant le 31 décembre pour recevoir ton tout premier courrier de Valbrume.")
+ * with the live Europe/Paris cutoff date for the next monthly edition.
+ */
+export function refreshDynamicMailClubHeroSubtitle(
+  rawSubtitle: string,
+  nowMs: number = Date.now()
+): string {
+  if (!rawSubtitle) return rawSubtitle;
+  const legacyLaunchRe =
+    /L['’]aventure commence en janvier 2027\s*!\s*Abonne-toi avant le 31 d[eé]cembre(?:\s+2026)?\s+pour recevoir ton tout premier courrier de Valbrume\.?/i;
+  if (!legacyLaunchRe.test(rawSubtitle)) return rawSubtitle;
+
+  const { year, month } = getParisDateParts(nowMs);
+  const alert = getMailClubDeadlineAlert(nowMs);
+  const nextMonthIndex = month % 12;
+  const nextYear = month === 12 ? year + 1 : year;
+  const nextMonthName = MONTH_NAMES_LOWER[nextMonthIndex];
+  const nextMonthPhrase = /^[aeiouyéèêëàâïîôùû]/i.test(nextMonthName)
+    ? `d’${nextMonthName} ${nextYear}`
+    : `de ${nextMonthName} ${nextYear}`;
+
+  const replacement = `Abonne-toi avant le ${alert.deadlineDateLabel} pour recevoir le courrier ${nextMonthPhrase} de Valbrume.`;
+  return rawSubtitle.replace(legacyLaunchRe, replacement);
+}

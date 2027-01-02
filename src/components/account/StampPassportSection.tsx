@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import {
   ArrowRight,
   Calendar,
+  Check,
   CheckCircle2,
   Edit3,
   Loader2,
@@ -41,6 +42,7 @@ interface StampPassportSectionProps {
   onOpenActivity?: (activityShortCodeOrId: string) => void;
   onOpenPostOffice?: () => void;
   onOpenMailClub?: () => void;
+  embedded?: boolean;
 }
 
 const DEFAULT_STAMP_IMAGES: Record<string, string> = {
@@ -142,6 +144,7 @@ export const StampPassportSection: React.FC<StampPassportSectionProps> = ({
   onOpenActivity,
   onOpenPostOffice,
   onOpenMailClub,
+  embedded = false,
 }) => {
   const [loading, setLoading] = useState(true);
   const [hasAccess, setHasAccess] = useState(false);
@@ -306,7 +309,13 @@ export const StampPassportSection: React.FC<StampPassportSectionProps> = ({
 
   if (loading) {
     return (
-      <div className="rounded-[24px] bg-white border border-[#D4E0DC] px-5 py-8 flex items-center justify-center gap-2 text-xs text-[#6E655B]">
+      <div
+        className={
+          embedded
+            ? 'py-8 flex items-center justify-center gap-2 text-xs text-[#6E655B]'
+            : 'rounded-[24px] bg-white border border-[#D4E0DC] px-5 py-8 flex items-center justify-center gap-2 text-xs text-[#6E655B]'
+        }
+      >
         <Loader2 className="w-4 h-4 animate-spin text-[#21463A]" />
         <span>Chargement du carnet de tampons...</span>
       </div>
@@ -316,15 +325,21 @@ export const StampPassportSection: React.FC<StampPassportSectionProps> = ({
   // Inviting teaser booklet for non-subscribed customers (no private progress or draft leaks!)
   if (!hasAccess) {
     return (
-      <div className="rounded-[24px] bg-white border border-[#D4E0DC] overflow-hidden shadow-xs">
-        <div className="px-4 sm:px-6 py-4 bg-[#FAF6EE] border-b border-[#D4E0DC] space-y-1">
+      <div
+        className={
+          embedded
+            ? 'rounded-2xl border border-[#E5DDD0] overflow-hidden'
+            : 'rounded-[24px] bg-white border border-[#D4E0DC] overflow-hidden shadow-xs'
+        }
+      >
+        <div className="px-4 sm:px-6 py-4 bg-[#EEF6F3] border-b border-[#D4E0DC] space-y-1.5">
           <div className="flex items-center gap-2">
             <Stamp className="w-4 h-4 text-[#B82E3D] shrink-0" />
             <h4 className="font-editorial text-lg font-bold text-[#21463A]">
               Mon carnet de tampons
             </h4>
           </div>
-          <p className="text-xs text-[#5C534A] leading-relaxed">
+          <p className="text-sm text-[#5C534A] leading-relaxed">
             Rejoins le Mail Club pour collectionner chaque mois un cachet illustré exclusif de Valbrume et conserver les documents d’archives que tu débloques dans ton compte.
           </p>
         </div>
@@ -332,8 +347,8 @@ export const StampPassportSection: React.FC<StampPassportSectionProps> = ({
         <div className="p-4 sm:p-6 space-y-5 bg-white">
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3">
             {/* Aperçu visuel public : tampon de Janvier 2027 */}
-            <div className="rounded-2xl border border-[#D4E0DC] bg-[#F3F8F6] p-2.5 sm:p-3 flex flex-col items-center text-center gap-1.5">
-              <span className="font-postal-mono text-[9px] sm:text-[10px] uppercase tracking-[0.1em] font-semibold text-[#21463A]">
+            <div className="rounded-2xl border border-[#D4E0DC] bg-[#F3F8F6] p-3 flex flex-col items-center text-center gap-2">
+              <span className="font-postal-mono text-xs uppercase tracking-[0.06em] font-semibold text-[#21463A]">
                 Janvier 2027
               </span>
               <div className="relative w-20 h-20 sm:w-[88px] sm:h-[88px] flex items-center justify-center">
@@ -343,10 +358,10 @@ export const StampPassportSection: React.FC<StampPassportSectionProps> = ({
                   className="w-full h-full object-contain rounded-full mix-blend-multiply opacity-95 contrast-[1.05]"
                 />
               </div>
-              <h5 className="font-editorial text-xs sm:text-[13px] font-semibold text-[#1E1B18] leading-snug">
+              <h5 className="font-editorial text-sm font-bold text-[#1E1B18] leading-snug">
                 Le Coffre et la Clé
               </h5>
-              <span className="text-[10px] font-semibold text-[#B82E3D]">
+              <span className="text-xs font-semibold text-[#B82E3D]">
                 Exclusif Mail Club
               </span>
             </div>
@@ -356,18 +371,18 @@ export const StampPassportSection: React.FC<StampPassportSectionProps> = ({
               (label, idx) => (
                 <div
                   key={`${label}-${idx}`}
-                  className="rounded-2xl border border-dashed border-[#D4E0DC] bg-[#FAF6EE]/60 p-2.5 sm:p-3 flex flex-col items-center justify-between text-center gap-1.5"
+                  className="rounded-2xl border border-dashed border-[#D4E0DC] bg-[#FAF6EE]/60 p-3 flex flex-col items-center justify-between text-center gap-2"
                 >
-                  <span className="font-postal-mono text-[9px] sm:text-[10px] uppercase tracking-[0.1em] font-semibold text-[#6E655B]/80">
+                  <span className="font-postal-mono text-xs uppercase tracking-[0.04em] font-semibold text-[#5C534A]">
                     {label}
                   </span>
                   <div className="w-20 h-20 sm:w-[88px] sm:h-[88px] rounded-full border-2 border-dashed border-[#D4E0DC] bg-white/80 flex items-center justify-center">
                     <Lock className="w-5 h-5 text-[#6E655B]/60" />
                   </div>
-                  <h5 className="font-editorial text-xs sm:text-[13px] font-semibold text-[#5C534A] leading-snug">
+                  <h5 className="font-editorial text-sm font-semibold text-[#5C534A] leading-snug">
                     Cachet secret
                   </h5>
-                  <span className="text-[10px] font-medium text-[#6E655B]/80">
+                  <span className="text-xs font-medium text-[#5C534A]">
                     À collectionner
                   </span>
                 </div>
@@ -375,12 +390,12 @@ export const StampPassportSection: React.FC<StampPassportSectionProps> = ({
             )}
           </div>
 
-          <div className="rounded-2xl bg-[#FAF6EE] border border-[#D4E0DC] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="space-y-0.5">
-              <p className="font-editorial text-sm font-bold text-[#21463A]">
+          <div className="rounded-2xl bg-[#EEF6F3] border border-[#D4E0DC] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <p className="font-editorial text-base font-bold text-[#21463A]">
                 Prêt à recevoir ton premier courrier de Valbrume ?
               </p>
-              <p className="text-xs text-[#5C534A]">
+              <p className="text-sm text-[#5C534A] leading-relaxed">
                 Chaque édition du Mail Club t’ouvre de nouvelles activités au Bureau de Poste et des cachets illustrés à garder à vie.
               </p>
             </div>
@@ -388,10 +403,10 @@ export const StampPassportSection: React.FC<StampPassportSectionProps> = ({
               <button
                 type="button"
                 onClick={onOpenMailClub}
-                className="px-4 py-2.5 rounded-full bg-[#B82E3D] hover:bg-[#9C2331] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors shrink-0 whitespace-nowrap"
+                className="px-5 py-2.5 rounded-full bg-[#B82E3D] hover:bg-[#9C2331] text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors shrink-0 whitespace-nowrap"
               >
                 <span>Découvrir le Mail Club</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                <ArrowRight className="w-4 h-4" />
               </button>
             )}
           </div>
@@ -403,44 +418,81 @@ export const StampPassportSection: React.FC<StampPassportSectionProps> = ({
   const unlockedCount = stamps.filter((s) => s.unlocked).length;
   const canManageAdmin = isServerAdmin || isAdminHint;
 
+  const progressPct = stamps.length > 0 ? Math.round((unlockedCount / stamps.length) * 100) : 0;
+
   return (
-    <div className="rounded-[24px] bg-white border border-[#D4E0DC] overflow-hidden shadow-xs">
+    <div
+      className={
+        embedded
+          ? 'rounded-2xl bg-[#F3F8F6] border border-[#D4E0DC] p-4 sm:p-5 space-y-4'
+          : 'rounded-[24px] bg-white border border-[#D4E0DC] overflow-hidden shadow-xs'
+      }
+    >
       {/* Booklet Header */}
-      <div className="px-4 sm:px-6 py-4 bg-[#FAF6EE] border-b border-[#D4E0DC] flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-        <div className="space-y-1.5 w-full sm:w-auto sm:flex-1 min-w-0">
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+      <div
+        className={
+          embedded
+            ? 'flex flex-wrap items-center justify-between gap-3'
+            : 'px-4 sm:px-6 py-4 bg-[#FAF6EE] border-b border-[#D4E0DC] flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3'
+        }
+      >
+        <div className="space-y-1.5 flex-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <div className="flex items-center gap-2 min-w-0">
-              <Stamp className="w-4 h-4 text-[#B82E3D] shrink-0" />
-              <h4 className="font-editorial text-lg font-bold text-[#21463A] leading-tight">
-                Mon carnet de tampons
+              {embedded && (
+                <div className="w-7 h-7 rounded-lg bg-white border border-[#D4E0DC] flex items-center justify-center shrink-0">
+                  <Stamp className="w-3.5 h-3.5 text-[#B82E3D]" />
+                </div>
+              )}
+              {!embedded && <Stamp className="w-4 h-4 text-[#B82E3D] shrink-0" />}
+              <h4
+                className={
+                  embedded
+                    ? 'font-editorial text-base font-bold text-[#21463A]'
+                    : 'font-editorial text-lg font-bold text-[#21463A] leading-tight'
+                }
+              >
+                Carnet de tampons
               </h4>
             </div>
-            <span className="text-[11px] font-medium text-[#6E655B] whitespace-nowrap">
-              {unlockedCount} obtenu{unlockedCount > 1 ? 's' : ''} sur {stamps.length}
-            </span>
+            <div className="inline-flex items-center gap-2">
+              <span className="text-sm font-bold text-[#21463A] bg-white border border-[#D4E0DC] rounded-full px-3 py-0.5 tabular-nums whitespace-nowrap">
+                {unlockedCount} / {stamps.length}
+              </span>
+              {embedded && stamps.length > 0 && (
+                <div className="w-20 h-2 rounded-full bg-white border border-[#D4E0DC] overflow-hidden hidden sm:block">
+                  <div
+                    className="h-full rounded-full bg-[#21463A] transition-all duration-300"
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+              )}
+            </div>
           </div>
-          <p className="text-xs text-[#5C534A] leading-relaxed">
-            Pour valider un tampon, réussis l’activité du mois au Bureau de Poste de Valbrume : dès qu’elle est validée, le cachet passe automatiquement en couleur avec ta date de réussite. Les activités accessibles dépendent de ta formule (Voyageur ou Résident).
-          </p>
+          {!embedded && (
+            <p className="text-sm text-[#5C534A] leading-relaxed">
+              Pour valider un tampon, réussis l’activité du mois au Bureau de Poste de Valbrume : dès qu’elle est validée, le cachet passe automatiquement en couleur avec ta date de réussite. Les activités accessibles dépendent de ta formule (Voyageur ou Résident).
+            </p>
+          )}
         </div>
 
-        {(isServerAdmin || onOpenPostOffice) && (
+        {(isServerAdmin || (!embedded && onOpenPostOffice)) && (
           <div className="flex flex-wrap items-center gap-2 sm:justify-end pt-0.5 sm:pt-0 shrink-0">
             {isServerAdmin && (
               <button
                 type="button"
                 onClick={openAdminStudio}
-                className="px-3 py-1.5 rounded-xl bg-white hover:bg-[#EEF6F3] border border-[#D4E0DC] text-[#21463A] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                className="px-3.5 py-2 rounded-full bg-white hover:bg-[#EEF6F3] border border-[#D4E0DC] text-[#21463A] text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
               >
-                <Settings2 className="w-3.5 h-3.5 shrink-0" />
+                <Settings2 className="w-4 h-4 shrink-0" />
                 <span>Gérer les tampons</span>
               </button>
             )}
-            {onOpenPostOffice && (
+            {!embedded && onOpenPostOffice && (
               <button
                 type="button"
                 onClick={onOpenPostOffice}
-                className="px-2.5 py-1.5 rounded-xl text-xs font-semibold text-[#21463A] hover:text-[#B82E3D] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                className="px-3 py-2 rounded-xl text-sm font-semibold text-[#21463A] hover:text-[#B82E3D] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
               >
                 <span>Bureau de Poste</span>
                 <ArrowRight className="w-3.5 h-3.5 shrink-0" />
@@ -451,13 +503,19 @@ export const StampPassportSection: React.FC<StampPassportSectionProps> = ({
       </div>
 
       {/* Booklet Grid */}
-      <div className="p-4 sm:p-6 bg-white">
+      <div className={embedded ? '' : 'p-4 sm:p-6 bg-white'}>
         {stamps.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[#D4E0DC] bg-[#FAF6EE]/60 px-4 py-8 text-center text-xs text-[#6E655B]">
+          <div className="rounded-xl border border-dashed border-[#D4E0DC] bg-white px-4 py-8 text-center text-sm text-[#5C534A]">
             Aucun tampon publié pour le moment. Les prochains cachets de Valbrume apparaîtront ici dès leur ouverture.
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3">
+          <div
+            className={
+              embedded
+                ? 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-3.5'
+                : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3'
+            }
+          >
             {stamps.map((stamp) => {
               const ink = INK_STYLES[stamp.inkColor] || INK_STYLES.navy;
               const imgSrc = resolveStampImageSrc(stamp);
@@ -468,30 +526,51 @@ export const StampPassportSection: React.FC<StampPassportSectionProps> = ({
                   key={stamp.id}
                   type="button"
                   onClick={() => setSelectedStamp(stamp)}
-                  className={`group relative rounded-2xl border p-2.5 sm:p-3 flex flex-col items-center text-center gap-1.5 transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#21463A] ${
+                  className={`group relative rounded-2xl border p-4 flex flex-col items-center text-center gap-2.5 transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#21463A] ${
                     stamp.unlocked
-                      ? 'bg-[#F3F8F6] border-[#D4E0DC] hover:border-[#21463A] hover:-translate-y-0.5 hover:shadow-sm'
-                      : 'bg-[#FAF6EE]/60 border-dashed border-[#D4E0DC] hover:border-[#21463A]'
+                      ? 'bg-white border-[#D4E0DC] hover:border-[#21463A] hover:-translate-y-0.5 hover:shadow-sm'
+                      : 'bg-white border-dashed border-[#D4E0DC] hover:border-[#21463A]'
                   }`}
                 >
+                  {/* Top-right status badge */}
+                  {stamp.unlocked ? (
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-2.5 right-2.5 w-6 h-6 rounded-full bg-[#21463A] text-white flex items-center justify-center"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                    </span>
+                  ) : (
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-2.5 right-2.5 w-6 h-6 rounded-full bg-[#EEF6F3] border border-[#D4E0DC] text-[#5C534A] flex items-center justify-center"
+                    >
+                      <Lock className="w-3 h-3" />
+                    </span>
+                  )}
+
                   {/* Month / Year Heading */}
                   <span
-                    className={`font-postal-mono text-[9px] sm:text-[10px] uppercase tracking-[0.1em] font-semibold leading-tight ${
-                      stamp.unlocked ? 'text-[#21463A]' : 'text-[#6E655B]'
+                    className={`font-postal-mono text-xs uppercase tracking-[0.06em] font-semibold leading-tight pt-0.5 ${
+                      stamp.unlocked ? 'text-[#21463A]' : 'text-[#5C534A]'
                     }`}
                   >
                     {stamp.monthLabel}
                   </span>
 
                   {/* Circular Vintage Stamp Impression */}
-                  <div className="relative w-20 h-20 sm:w-[88px] sm:h-[88px] flex items-center justify-center">
+                  <div
+                    className={`relative flex items-center justify-center rounded-full border border-[#D4E0DC] ${
+                      embedded ? 'w-24 h-24 sm:w-[104px] sm:h-[104px]' : 'w-20 h-20 sm:w-[88px] sm:h-[88px]'
+                    } ${stamp.unlocked ? 'bg-[#EEF6F3]' : 'bg-[#FAF6EE]'}`}
+                  >
                     {imgSrc ? (
                       <img
                         src={imgSrc}
                         alt={stamp.title}
-                        className={`w-full h-full object-contain rounded-full mix-blend-multiply transition-all duration-300 ${
+                        className={`w-[88%] h-[88%] object-contain rounded-full mix-blend-multiply transition-all duration-300 ${
                           stamp.unlocked
-                            ? 'grayscale-0 opacity-100 contrast-[1.06] brightness-[1.03] group-hover:scale-[1.03]'
+                            ? 'grayscale-0 opacity-100 contrast-[1.06] brightness-[1.03] group-hover:scale-[1.04]'
                             : 'grayscale opacity-40 contrast-[0.9] brightness-[1.05]'
                         }`}
                       />
@@ -502,43 +581,40 @@ export const StampPassportSection: React.FC<StampPassportSectionProps> = ({
                         }`}
                       >
                         <Stamp
-                          className={`w-6 h-6 ${stamp.unlocked ? ink.label : 'text-[#6E655B]/70'}`}
+                          className={`w-6 h-6 ${stamp.unlocked ? ink.label : 'text-[#5C534A]/70'}`}
                         />
                       </div>
-                    )}
-                    {!stamp.unlocked && (
-                      <span className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-white border border-[#D4E0DC] flex items-center justify-center shadow-xs">
-                        <Lock className="w-2.5 h-2.5 text-[#6E655B]" />
-                      </span>
                     )}
                   </div>
 
                   {/* Stamp Title */}
                   <h5
-                    className={`font-editorial text-xs sm:text-[13px] font-semibold leading-snug ${
+                    className={`font-editorial text-[15px] font-bold leading-snug ${
                       stamp.unlocked ? 'text-[#1E1B18]' : 'text-[#5C534A]'
                     }`}
                   >
                     {stamp.title}
                   </h5>
 
-                  {/* Status Line (exact wording requested) */}
+                  {/* Status Line */}
                   <p
-                    className={`text-[10px] font-semibold leading-tight ${
-                      stamp.unlocked ? 'text-[#21463A]' : 'text-[#6E655B]'
+                    className={`text-xs font-semibold leading-tight px-2.5 py-1 rounded-full ${
+                      stamp.unlocked
+                        ? 'bg-[#EEF6F3] text-[#21463A]'
+                        : 'bg-[#FAF6EE] text-[#5C534A]'
                     }`}
                   >
-                    {stamp.unlocked ? `Réussi le ${dateLabel}` : 'À débloquer'}
+                    {stamp.unlocked ? `Obtenu le ${dateLabel}` : 'À débloquer'}
                   </p>
 
                   {/* Discreet formula / future markers */}
                   {!stamp.isPublished && isServerAdmin && (
-                    <span className="font-postal-mono text-[9px] text-[#B82E3D]">
+                    <span className="font-postal-mono text-xs text-[#B82E3D]">
                       Programmée · {formatIsoToFrench(stamp.publishDate)}
                     </span>
                   )}
                   {!stamp.unlocked && stamp.accessTier === 'resident' && !stamp.canAccessActivity && (
-                    <span className="text-[9px] text-[#B82E3D]">Formule Résident</span>
+                    <span className="text-xs text-[#B82E3D]">Formule Résident</span>
                   )}
                 </button>
               );
@@ -685,8 +761,8 @@ export const StampPassportSection: React.FC<StampPassportSectionProps> = ({
                   </div>
                 )}
 
-                {/* Protected Archive Reward Preview + Download (e.g. Plans retrouvés du moulin) */}
-                {selectedStamp.reward && (selectedStamp.unlocked || isServerAdmin) && (
+                {/* Protected Archive Reward Preview + Download (strictly only once unlocked) */}
+                {selectedStamp.unlocked && selectedStamp.reward && (
                   <ValbrumeArchiveRewardCard
                     reward={selectedStamp.reward}
                     isAdmin={canManageAdmin}

@@ -23,6 +23,11 @@ import {
   resolvePersonalTreasurePromoCode,
 } from "./src/server/treasureHuntServer";
 import { registerValbrumeMapRoutes } from "./src/server/valbrumeMapServer";
+import {
+  recordSingleEditionSaleServer,
+  registerMailClubEditionRoutes,
+  validateMailClubCheckoutServer,
+} from "./src/server/mailClubEditionsServer";
 
 dotenv.config();
 if (fs.existsSync(path.join(process.cwd(), ".env.local"))) {
@@ -1701,7 +1706,7 @@ async function startServer() {
       activityType: "post_interaction",
       activityId: "post-janvier-coffre",
       activityLabel: "Le Coffre de Janvier 2027",
-      activityShortCode: "COFFREJANVIER",
+      activityShortCode: "JANVIER",
       unlockCondition: "Ouvrir le coffre final de Janvier 2027 au Bureau de Poste de Valbrume.",
       accessTier: "resident",
       archiveRewardId: "valbrume-janvier-rapport-1932",
@@ -1823,26 +1828,62 @@ async function startServer() {
     return nextRecord;
   }
 
+  async function resolveFreshPostInteractionServer(
+    interactionId: string,
+    localInteraction: any,
+    bearerToken?: string
+  ): Promise<any> {
+    if (!interactionId) return localInteraction;
+    try {
+      const fsDoc = await fetchFirestoreDocServer("post_interactions", interactionId, bearerToken, 10_000);
+      if (fsDoc && (fsDoc.id || fsDoc.interactionType || fsDoc.config)) {
+        const localTs = Number(localInteraction?.updatedAt || localInteraction?.createdAt || 0);
+        const fsTs = Number(fsDoc.updatedAt || fsDoc.createdAt || 0);
+        if (!localInteraction || fsTs >= localTs) {
+          return { ...(localInteraction || {}), ...fsDoc, id: fsDoc.id || interactionId };
+        }
+      }
+    } catch {
+      // Fallback to local interaction if Firestore lookup fails
+    }
+    return localInteraction;
+  }
+
   function doesLogVerifyPostInteraction(log: any, interaction: any): boolean {
     if (!log || !interaction) return false;
     if (interaction.interactionType === "municipal_report") {
       return true;
     }
-    if (interaction.interactionType === "vault_code") {
-      const expected = String(interaction.config?.secretCode || "").trim();
-      if (!expected) return true;
-      const entered = String(log.enteredCode || "").trim();
+    const matchesCode = (rawEntered: any, rawExpected: any): boolean => {
+      const expected = String(rawExpected || "").trim();
+      if (!expected) return false;
+      const entered = String(rawEntered || "").trim();
       const caseSensitive = Boolean(interaction.config?.caseSensitive);
       return caseSensitive
         ? entered === expected
         : entered.toLowerCase() === expected.toLowerCase();
+    };
+    const matchesAnyAllowedCode = (rawEntered: any): boolean => {
+      if (matchesCode(rawEntered, interaction.config?.secretCode)) return true;
+      if (Array.isArray(interaction.alternateResults)) {
+        for (const alt of interaction.alternateResults) {
+          if (alt?.code && matchesCode(rawEntered, alt.code)) return true;
+        }
+      }
+      return false;
+    };
+    if (interaction.interactionType === "vault_code") {
+      const expected = String(interaction.config?.secretCode || "").trim();
+      const hasAlt = Array.isArray(interaction.alternateResults) && interaction.alternateResults.some((a: any) => Boolean(String(a?.code || "").trim()));
+      if (!expected && !hasAlt) return true;
+      return matchesAnyAllowedCode(log.enteredCode);
     }
     if (interaction.interactionType === "envelope_reveal") {
       if (interaction.config?.requireCodeForEnvelope) {
         const expected = String(interaction.config?.secretCode || "").trim();
-        if (expected) {
-          const entered = String(log.enteredCode || "").trim();
-          return entered.toLowerCase() === expected.toLowerCase();
+        const hasAlt = Array.isArray(interaction.alternateResults) && interaction.alternateResults.some((a: any) => Boolean(String(a?.code || "").trim()));
+        if (expected || hasAlt) {
+          return matchesAnyAllowedCode(log.enteredCode);
         }
       }
       return true;
@@ -1891,7 +1932,12 @@ async function startServer() {
 
       // 2. Historical verified post_logs (local + Firestore) for matching post_interaction
       if (def.activityType === "post_interaction" && def.activityId) {
-        const interaction = interactions.find((i: any) => i.id === def.activityId);
+        const localInteraction = interactions.find((i: any) => i.id === def.activityId);
+        const interaction = await resolveFreshPostInteractionServer(
+          def.activityId,
+          localInteraction,
+          bearerToken
+        );
         if (interaction) {
           for (const log of logs) {
             if (log?.interactionId !== def.activityId) continue;
@@ -2040,7 +2086,12 @@ async function startServer() {
     const interactions = loadSharedPostInteractions();
 
     for (const def of Object.values(ARCHIVE_REWARD_CATALOG)) {
-      const interaction = interactions.find((i: any) => i.id === def.interactionId);
+      const localInteraction = interactions.find((i: any) => i.id === def.interactionId);
+      const interaction = await resolveFreshPostInteractionServer(
+        def.interactionId,
+        localInteraction,
+        bearerToken
+      );
       const resetCutoff = getResetCutoffTimestamp(cleanEmail, {
         rewardId: def.id,
         interactionId: def.interactionId,
@@ -2324,6 +2375,15 @@ async function startServer() {
       const cleanEmail = authUser.email.toLowerCase();
       const interactions = loadSharedPostInteractions();
 
+      const todayParisISO = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Europe/Paris",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(new Date());
+      const currentParisMonthKey = todayParisISO.slice(0, 7);
+      const stampDefs = loadPassportStampDefinitions();
+
       const list = loadSharedArchiveRewards()
         .filter((r: any) => {
           if (String(r?.userEmail || "").trim().toLowerCase() !== cleanEmail) return false;
@@ -2332,6 +2392,12 @@ async function startServer() {
           const linked = interactions.find((i: any) => i.id === def.interactionId);
           // If the linked activity is in draft, hide its archive card completely
           if (linked && Boolean(linked.isDraft)) return false;
+          // Hide any archive belonging to a future edition (Europe/Paris)
+          const idMonthMatch = String(def.id || "").match(/(\d{4}-\d{2})/) || String(def.interactionId || "").match(/(\d{4}-\d{2})/);
+          if (idMonthMatch && idMonthMatch[1] > currentParisMonthKey) return false;
+          const linkedStamp = stampDefs.find((s: any) => s?.archiveRewardId === def.id);
+          if (linkedStamp?.editionKey && linkedStamp.editionKey > currentParisMonthKey) return false;
+          if (linkedStamp?.publishDate && linkedStamp.publishDate > todayParisISO) return false;
           return true;
         })
         .map(decorateArchiveReward)
@@ -2362,8 +2428,10 @@ async function startServer() {
         return res.status(404).json({ success: false, error: "Document introuvable." });
       }
 
+      const bearerToken = extractBearerTokenFromReq(req);
+      await backfillArchiveRewardsFromLogs(authUser.email, bearerToken);
       const earned = getEarnedArchiveRewardForUser(authUser.email, rewardId);
-      if (!earned && !authUser.isAdmin) {
+      if (!earned) {
         return res.status(403).json({
           success: false,
           error: "Tu n’as pas encore obtenu ce document d’archive.",
@@ -2413,9 +2481,10 @@ async function startServer() {
       res.setHeader("Content-Type", fileInfo.mimeType);
       res.setHeader("Cache-Control", "private, no-store, max-age=0");
       res.setHeader("X-Content-Type-Options", "nosniff");
+      const forceInline = String(req.query?.inline || "").trim() === "1";
       res.setHeader(
         "Content-Disposition",
-        format === "pdf"
+        format === "pdf" && !forceInline
           ? `attachment; filename="${fileInfo.fileName}"`
           : `inline; filename="${fileInfo.fileName}"`
       );
@@ -2572,7 +2641,13 @@ async function startServer() {
       }
 
       const interactions = loadSharedPostInteractions();
-      const todayISO = new Date().toISOString().slice(0, 10);
+      const todayParisISO = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Europe/Paris",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(new Date());
+      const currentParisMonthKey = todayParisISO.slice(0, 7);
 
       const stamps = defs
         .map((def) => {
@@ -2588,10 +2663,11 @@ async function startServer() {
 
           const earned = unlockedMap.get(def.id);
           const unlocked = Boolean(earned);
-          const isPublished = !def.publishDate || def.publishDate <= todayISO;
+          const isFutureMonth = Boolean(def.editionKey && def.editionKey > currentParisMonthKey);
+          const isPublished = (!def.publishDate || def.publishDate <= todayParisISO) && !isFutureMonth;
 
-          // Never show future unpublished editions to non-admins unless already earned
-          if (!isPublished && !unlocked && !effectiveTier.isAdmin) {
+          // Strictly hide future/unpublished editions from the member booklet (admins manage scheduled stamps in "Gérer les tampons")
+          if (!isPublished) {
             return null;
           }
 
@@ -2602,21 +2678,6 @@ async function startServer() {
 
           if (unlocked && def.archiveRewardId) {
             reward = getEarnedArchiveRewardForUser(cleanEmail, def.archiveRewardId);
-          } else if (effectiveTier.isAdmin && def.archiveRewardId) {
-            const archiveDef = ARCHIVE_REWARD_CATALOG[def.archiveRewardId];
-            if (archiveDef) {
-              const presence = getArchiveFilePresence(archiveDef.id);
-              reward = {
-                id: archiveDef.id,
-                interactionId: archiveDef.interactionId,
-                userEmail: cleanEmail,
-                title: archiveDef.title,
-                editionLabel: archiveDef.editionLabel,
-                awardedAt: earned?.unlockedAt || Date.now(),
-                hasPng: presence.hasPng,
-                hasPdf: presence.hasPdf,
-              };
-            }
           }
 
           if (
@@ -2637,6 +2698,7 @@ async function startServer() {
 
           return {
             ...def,
+            archiveRewardId: unlocked ? def.archiveRewardId : undefined,
             activityLabel: def.activityLabel || linkedInteraction?.title || "",
             activityShortCode: def.activityShortCode || linkedInteraction?.shortCode || "",
             unlocked,
@@ -2934,22 +2996,37 @@ async function startServer() {
 
       // Server-verified automatic stamp unlocking (NEVER trusts unauthenticated caller or spoofed email!)
       const unlockedStamps: string[] = [];
-      if (authUser && targetInteraction && doesLogVerifyPostInteraction(logRecord, targetInteraction)) {
+      if (authUser && incoming.interactionId) {
         const bearerToken = extractBearerTokenFromReq(req);
-        const tier = await getServerMailClubTierAsync(authUser.email, bearerToken, authUser.uid);
-        const matchingStamps = loadPassportStampDefinitions().filter(
-          (d: any) =>
-            d.activityType === "post_interaction" && d.activityId === targetInteraction.id
+        const freshInteraction = await resolveFreshPostInteractionServer(
+          incoming.interactionId,
+          targetInteraction,
+          bearerToken
         );
-        for (const stamp of matchingStamps) {
-          if (canTierAccessStamp(tier, stamp.accessTier)) {
-            const granted = grantPassportStampIfMissing(
+        if (freshInteraction && doesLogVerifyPostInteraction(logRecord, freshInteraction)) {
+          const tier = await getServerMailClubTierAsync(authUser.email, bearerToken, authUser.uid);
+          const matchingStamps = loadPassportStampDefinitions().filter(
+            (d: any) =>
+              d.activityType === "post_interaction" && d.activityId === freshInteraction.id
+          );
+          for (const stamp of matchingStamps) {
+            if (canTierAccessStamp(tier, stamp.accessTier)) {
+              const granted = grantPassportStampIfMissing(
+                authUser.email,
+                stamp.id,
+                Number(logRecord.completedAt) || Date.now(),
+                "verified_post_log"
+              );
+              if (granted) unlockedStamps.push(stamp.id);
+            }
+          }
+          const linkedArchiveId = getArchiveRewardIdForInteraction(freshInteraction.id);
+          if (linkedArchiveId) {
+            grantArchiveRewardIfMissing(
               authUser.email,
-              stamp.id,
-              Number(logRecord.completedAt) || Date.now(),
-              "verified_post_log"
+              linkedArchiveId,
+              Number(logRecord.completedAt) || Date.now()
             );
-            if (granted) unlockedStamps.push(stamp.id);
           }
         }
       }
@@ -7539,6 +7616,17 @@ Sticky & Kawaii`;
     }
   });
 
+  // Mail Club Editions, Single-Purchase Stock, Digital Perks & Private File Delivery
+  registerMailClubEditionRoutes(app, {
+    verifyFirebaseAuthRequest,
+    loadSubscriptions: () => loadJsonArrayFile(SHARED_SHOP_SUBSCRIPTIONS_FILE),
+    loadPostInteractions: () => loadSharedPostInteractions(),
+    loadPassportStampDefs: () => loadPassportStampDefinitions(),
+    loadMemberPassportStamps: () => loadMemberPassportStamps(),
+    loadArchiveRewards: () => loadSharedArchiveRewards(),
+    loadMailClubSettings: () => loadSharedMailClubSettings(),
+  });
+
 
   const STICKY_LOGO_PATH = path.join(process.cwd(), "public/assets/sticky-kawaii-logo.jpg");
   const FALLBACK_LOGO_PATH = path.join(
@@ -11569,6 +11657,24 @@ Sticky & Kawaii`;
       }
 
       const subscriptionNumber = String(body.subscriptionNumber || `ABO-${Date.now().toString().slice(-6)}`).slice(0, 60);
+      const isCardUpdate = Boolean(body.isCardUpdate) || subscriptionNumber.endsWith("-CARD");
+      let editionCheck: ReturnType<typeof validateMailClubCheckoutServer> | null = null;
+      if (!isCardUpdate) {
+        editionCheck = validateMailClubCheckoutServer({
+          planType: body.planType,
+          formulaId: body.formulaId,
+          formulaName: body.formulaName,
+          editionId: body.editionId,
+          editionMonthKey: body.editionMonthKey,
+          mailClubSettings: loadSharedMailClubSettings(),
+        });
+        if (!editionCheck.ok) {
+          return res.status(editionCheck.statusCode || 400).json({
+            success: false,
+            error: editionCheck.error || "Cette édition n’est pas disponible à la commande.",
+          });
+        }
+      }
       const safeEmailSlug = email.replace(/[^a-z0-9]/g, "_").slice(0, 28);
       const sumupCustomerId = String(body.sumupCustomerId || `cus_${safeEmailSlug}_${Date.now().toString(36)}`).slice(0, 60);
       const checkoutReference = `${subscriptionNumber}-INIT`.slice(0, 90);
@@ -11584,6 +11690,9 @@ Sticky & Kawaii`;
           sumupCustomerId: `cus_test_${safeEmailSlug}`,
           checkoutId: testCheckoutId,
           checkoutReference,
+          editionId: editionCheck?.editionId,
+          editionMonthKey: editionCheck?.editionMonthKey,
+          editionMonthKeys: editionCheck?.editionMonthKeys,
           status: "PENDING",
         });
       }
@@ -11662,6 +11771,9 @@ Sticky & Kawaii`;
         sumupCustomerId,
         checkoutId: chkData.id,
         checkoutReference: chkData.checkout_reference || checkoutReference,
+        editionId: editionCheck?.editionId,
+        editionMonthKey: editionCheck?.editionMonthKey,
+        editionMonthKeys: editionCheck?.editionMonthKeys,
         status: chkData.status || "PENDING",
       });
     } catch (err: any) {
@@ -11838,8 +11950,19 @@ Sticky & Kawaii`;
         const nextEndMs = isFixedOneTime
           ? new Date(new Date(now).getFullYear(), new Date(now).getMonth() + 1 + durationM, 1).getTime()
           : addOneMonthMs(now);
+        const checkEd = validateMailClubCheckoutServer({
+          planType: draftSub.planType,
+          formulaId: draftSub.formulaId,
+          formulaName: draftSub.formulaName,
+          editionId: draftSub.editionId,
+          editionMonthKey: draftSub.editionMonthKey,
+          mailClubSettings: loadSharedMailClubSettings(),
+        });
         confirmedSubscription = {
           ...draftSub,
+          editionId: checkEd.editionId || draftSub.editionId,
+          editionMonthKey: checkEd.editionMonthKey || draftSub.editionMonthKey,
+          editionMonthKeys: checkEd.editionMonthKeys.length > 0 ? checkEd.editionMonthKeys : draftSub.editionMonthKeys,
           paymentProvider: "sumup",
           status: "active",
           cancelAtPeriodEnd: isFixedOneTime ? true : Boolean(draftSub.cancelAtPeriodEnd),
@@ -11861,6 +11984,13 @@ Sticky & Kawaii`;
         if (!existingSubs.some((s: any) => s.id === confirmedSubscription.id || s.sumupCheckoutId === checkoutId)) {
           existingSubs.unshift(confirmedSubscription);
           saveJsonArrayFile(SHARED_SHOP_SUBSCRIPTIONS_FILE, existingSubs);
+          if (draftSub.planType === "fixed_1_month") {
+            recordSingleEditionSaleServer({
+              editionId: confirmedSubscription.editionId,
+              editionMonthKey: confirmedSubscription.editionMonthKey,
+              formulaKey: checkEd.formulaKey,
+            });
+          }
           syncSubscriberAccessOnServer(
             confirmedSubscription.customerEmail,
             confirmedSubscription.customer?.fullName,
@@ -12598,6 +12728,20 @@ Sticky & Kawaii`;
         return res.status(400).json({ success: false, error: "Montant ou e-mail client invalide." });
       }
       const subscriptionNumber = String(body.subscriptionNumber || `ABO-${Date.now().toString().slice(-6)}`).slice(0, 60);
+      const ppEditionCheck = validateMailClubCheckoutServer({
+        planType: body.planType,
+        formulaId: body.formulaId,
+        formulaName: body.formulaName,
+        editionId: body.editionId,
+        editionMonthKey: body.editionMonthKey,
+        mailClubSettings: loadSharedMailClubSettings(),
+      });
+      if (!ppEditionCheck.ok) {
+        return res.status(ppEditionCheck.statusCode || 400).json({
+          success: false,
+          error: ppEditionCheck.error || "Cette édition n’est pas disponible à la commande.",
+        });
+      }
       const currency = String(body.currency || m.currency || "EUR").toUpperCase().slice(0, 3);
 
       if (m.mode === "sandbox_simulator") {
@@ -12611,6 +12755,9 @@ Sticky & Kawaii`;
           clientId: "",
           paypalOrderId: testOrderId,
           subscriptionNumber,
+          editionId: ppEditionCheck.editionId,
+          editionMonthKey: ppEditionCheck.editionMonthKey,
+          editionMonthKeys: ppEditionCheck.editionMonthKeys,
           currency,
         });
       }
@@ -12653,6 +12800,9 @@ Sticky & Kawaii`;
         clientId: m.activeClientId,
         paypalOrderId: ppData.id,
         subscriptionNumber,
+        editionId: ppEditionCheck.editionId,
+        editionMonthKey: ppEditionCheck.editionMonthKey,
+        editionMonthKeys: ppEditionCheck.editionMonthKeys,
         currency,
       });
     } catch (err: any) {
@@ -12746,8 +12896,19 @@ Sticky & Kawaii`;
           ? new Date(new Date(now).getFullYear(), new Date(now).getMonth() + 1 + durationM, 1).getTime()
           : addOneMonthMs(now);
 
+        const ppCheckEd = validateMailClubCheckoutServer({
+          planType: draftSub.planType,
+          formulaId: draftSub.formulaId,
+          formulaName: draftSub.formulaName,
+          editionId: draftSub.editionId,
+          editionMonthKey: draftSub.editionMonthKey,
+          mailClubSettings: loadSharedMailClubSettings(),
+        });
         confirmedSubscription = {
           ...draftSub,
+          editionId: ppCheckEd.editionId || draftSub.editionId,
+          editionMonthKey: ppCheckEd.editionMonthKey || draftSub.editionMonthKey,
+          editionMonthKeys: ppCheckEd.editionMonthKeys.length > 0 ? ppCheckEd.editionMonthKeys : draftSub.editionMonthKeys,
           paymentProvider: "paypal",
           paypalOrderId,
           paypalCaptureId: captureId || undefined,
@@ -12768,6 +12929,13 @@ Sticky & Kawaii`;
         if (!existingSubs.some((s: any) => s.id === confirmedSubscription.id || s.paypalOrderId === paypalOrderId)) {
           existingSubs.unshift(confirmedSubscription);
           saveJsonArrayFile(SHARED_SHOP_SUBSCRIPTIONS_FILE, existingSubs);
+          if (draftSub.planType === "fixed_1_month") {
+            recordSingleEditionSaleServer({
+              editionId: confirmedSubscription.editionId,
+              editionMonthKey: confirmedSubscription.editionMonthKey,
+              formulaKey: ppCheckEd.formulaKey,
+            });
+          }
           syncSubscriberAccessOnServer(
             confirmedSubscription.customerEmail,
             confirmedSubscription.customer?.fullName,

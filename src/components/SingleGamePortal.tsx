@@ -3166,7 +3166,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                   Tu as aimé ce jeu ? Rejoins le Mail Club Sticky !
                 </h3>
 
-                <p className="text-xs sm:text-sm text-[#5C534A] leading-relaxed max-w-xl">
+                <p className="text-sm sm:text-[15px] text-[#5C534A] leading-relaxed max-w-xl">
                   Chaque mois, les membres reçoivent par la poste une enveloppe illustrée, des stickers exclusifs, la gazette imprimée et l’accès complet à tous les jeux du Club Sticky.
                 </p>
 
@@ -3175,7 +3175,7 @@ export const SingleGamePortal: React.FC<SingleGamePortalProps> = ({
                     href="https://www.patreon.com/c/Stickyandkawaii62"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-2 py-2.5 px-5 bg-[#B82E3D] hover:bg-[#9C2331] text-white font-semibold rounded-xl text-xs sm:text-sm transition-colors cursor-pointer shadow-2xs"
+                    className="inline-flex items-center justify-center gap-2 py-2.5 px-5 bg-[#B82E3D] hover:bg-[#9C2331] text-white font-semibold rounded-xl text-sm transition-colors cursor-pointer shadow-2xs"
                   >
                     <Heart className="w-4 h-4" />
                     <span>Rejoindre le Mail Club Sticky</span>

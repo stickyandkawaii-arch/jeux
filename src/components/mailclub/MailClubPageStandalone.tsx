@@ -15,9 +15,11 @@ import { saveShopSubscription } from '../../utils/shopDataService';
 import {
   buildFormulaPriceDifferenceText,
   computeMailClubDeliverySchedule,
+  getDefaultFranceShippingCents,
   getEnabledMailClubPlans,
   getMailClubPlanAmountCents,
   normalizeFormulaVoyageurWording,
+  resolveMailClubShipmentWeightGrams,
 } from '../../utils/mailClubEdition';
 import {
   CHRISTMAS_PAGE_BG,
@@ -27,6 +29,7 @@ import {
 import { isAdminEmail } from '../../utils/categoriesAndUrls';
 import { navigateToPath } from '../../utils/appRouter';
 import { AdminBvButton } from '../common/DirectEditPrimitives';
+import { refreshDynamicMailClubHeroSubtitle } from '../../utils/seasonalNotices';
 
 interface MailClubPageStandaloneProps {
   currentUserEmail: string;
@@ -62,6 +65,23 @@ export const MailClubPageStandalone: React.FC<MailClubPageStandaloneProps> = ({
     planType: ShopSubscriptionPlanType;
   } | null>(null);
   const [selectedPlans, setSelectedPlans] = useState<Record<string, ShopSubscriptionPlanType>>({});
+
+  const baseSchedule1m = computeMailClubDeliverySchedule(Date.now(), 1, settings);
+  const visibleFormulas = settings.formulas.filter((f) => !f.hidden);
+  const minOneTimeFrShippingCents =
+    visibleFormulas.length > 0
+      ? Math.min(
+          ...visibleFormulas.map((formula, idx) => {
+            const weightGrams = resolveMailClubShipmentWeightGrams({
+              formula,
+              formulaIndex: idx,
+              startMonthYearKey: baseSchedule1m.startMonthYearKey,
+              storeSettings: DEFAULT_SHOP_SETTINGS,
+            });
+            return getDefaultFranceShippingCents(DEFAULT_SHOP_SETTINGS.shippingRules, weightGrams);
+          })
+        )
+      : getDefaultFranceShippingCents(DEFAULT_SHOP_SETTINGS.shippingRules, 0);
 
   return (
     <div className={`min-h-screen ${CHRISTMAS_PAGE_BG} font-postal-sans text-[#1E1B18] flex flex-col overflow-x-clip`}>
@@ -132,7 +152,7 @@ export const MailClubPageStandalone: React.FC<MailClubPageStandaloneProps> = ({
                 {settings.heroTitle}
               </h1>
               <p className="text-sm sm:text-base text-[#5C534A] leading-relaxed">
-                {settings.heroSubtitle}
+                {refreshDynamicMailClubHeroSubtitle(settings.heroSubtitle || '')}
               </p>
             </div>
 
@@ -219,7 +239,7 @@ export const MailClubPageStandalone: React.FC<MailClubPageStandaloneProps> = ({
             </p>
             <p className="text-[#5C534A] leading-snug mt-0.5">
               <strong>Avec abonnement :</strong> frais d’envoi postaux <strong>inclus</strong> dans le prix mensuel.{' '}
-              <strong>Sans abonnement (1 ou 3 mois) :</strong> frais d’envoi <strong>non inclus</strong> (ajoutés au paiement selon le pays, dès 3,50 € en France).
+              <strong>Sans abonnement (1 mois) :</strong> frais d’envoi <strong>non inclus</strong> (ajoutés au paiement selon le pays, dès {formatPriceCents(minOneTimeFrShippingCents, 'EUR')} en France).
             </p>
           </div>
 
@@ -237,16 +257,25 @@ export const MailClubPageStandalone: React.FC<MailClubPageStandaloneProps> = ({
               const planCents = getMailClubPlanAmountCents(formula, chosenPlan);
               const schedule = computeMailClubDeliverySchedule(
                 Date.now(),
-                chosenPlan === 'fixed_3_months' ? 3 : 1,
+                1,
                 settings
               );
               const pRec = getMailClubPlanAmountCents(formula, 'recurring_monthly');
               const p1 = getMailClubPlanAmountCents(formula, 'fixed_1_month');
-              const p3 = getMailClubPlanAmountCents(formula, 'fixed_3_months');
+              const formulaWeightGrams = resolveMailClubShipmentWeightGrams({
+                formula,
+                formulaIndex: idx,
+                startMonthYearKey: schedule.startMonthYearKey,
+                storeSettings: DEFAULT_SHOP_SETTINGS,
+              });
+              const unitFrShippingCents = getDefaultFranceShippingCents(
+                DEFAULT_SHOP_SETTINGS.shippingRules,
+                formulaWeightGrams
+              );
               const diffInfo = buildFormulaPriceDifferenceText({
                 formula,
                 planType: chosenPlan,
-                shippingCents: 350,
+                shippingCents: unitFrShippingCents,
               });
 
               return (
@@ -294,9 +323,7 @@ export const MailClubPageStandalone: React.FC<MailClubPageStandaloneProps> = ({
                     >
                       {chosenPlan === 'recurring_monthly'
                         ? formula.billingNote || 'Frais d’envoi inclus · Sans engagement'
-                        : chosenPlan === 'fixed_3_months'
-                        ? 'Pack 3 mois sans abo · Hors frais d’envoi (+ dès 3,50 €)'
-                        : '1 mois sans abo · Hors frais d’envoi (+ dès 3,50 €)'}
+                        : `1 mois sans abo · Hors frais d’envoi (+ dès ${formatPriceCents(unitFrShippingCents, 'EUR')})`}
                     </span>
                   </div>
 
@@ -321,7 +348,6 @@ export const MailClubPageStandalone: React.FC<MailClubPageStandaloneProps> = ({
                           [
                             { id: 'recurring_monthly' as ShopSubscriptionPlanType, label: 'Abonnement', sub: `${formatPriceCents(pRec, 'EUR')}/mois` },
                             { id: 'fixed_1_month' as ShopSubscriptionPlanType, label: '1 mois', sub: formatPriceCents(p1, 'EUR') },
-                            { id: 'fixed_3_months' as ShopSubscriptionPlanType, label: '3 mois', sub: formatPriceCents(p3, 'EUR') },
                           ]
                         )
                           .filter((opt) => enabledPlans.includes(opt.id))
@@ -392,8 +418,6 @@ export const MailClubPageStandalone: React.FC<MailClubPageStandaloneProps> = ({
                       <span>
                         {chosenPlan === 'fixed_1_month'
                           ? `Commander 1 mois · ${formatPriceCents(planCents, 'EUR')}`
-                          : chosenPlan === 'fixed_3_months'
-                          ? `Commander 3 mois · ${formatPriceCents(planCents, 'EUR')}`
                           : formula.ctaLabel}
                       </span>
                       <ChevronRight className="w-4 h-4" />

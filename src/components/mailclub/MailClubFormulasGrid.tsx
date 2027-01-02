@@ -169,9 +169,7 @@ export const MailClubFormulasGrid: React.FC<MailClubFormulasGridProps> = ({
 
           const enabledPlans = getEnabledMailClubPlans(formula);
           const hasRecurring = enabledPlans.includes('recurring_monthly');
-          const oneTimePlans = enabledPlans.filter(
-            (p) => p === 'fixed_1_month' || p === 'fixed_3_months'
-          );
+          const oneTimePlans = enabledPlans.filter((p) => p === 'fixed_1_month');
           const hasOneTime = oneTimePlans.length > 0;
           const rawChosenOneTime = selectedOneTimePlans[fKey] || oneTimePlans[0] || 'fixed_1_month';
           const chosenOneTimePlan: ShopSubscriptionPlanType = oneTimePlans.includes(rawChosenOneTime)
@@ -179,7 +177,6 @@ export const MailClubFormulasGrid: React.FC<MailClubFormulasGridProps> = ({
             : oneTimePlans[0] || 'fixed_1_month';
 
           const price1mCents = getMailClubPlanAmountCents(formula, 'fixed_1_month');
-          const price3mCents = getMailClubPlanAmountCents(formula, 'fixed_3_months');
           const baseMonthlyCents = getMailClubPlanAmountCents(
             formula,
             'recurring_monthly'
@@ -199,11 +196,7 @@ export const MailClubFormulasGrid: React.FC<MailClubFormulasGridProps> = ({
             storeSettings?.shippingRules,
             formulaWeightGrams
           );
-          const effectiveOneTimeShippingCents =
-            chosenOneTimePlan === 'fixed_3_months' &&
-            storeSettings?.mailClubThreeMonthsShippingMultiplier === 3
-              ? unitFrShippingCents * 3
-              : unitFrShippingCents;
+          const effectiveOneTimeShippingCents = unitFrShippingCents;
           const recurringDiffInfo = buildFormulaPriceDifferenceText({
             formula,
             planType: 'recurring_monthly',
@@ -218,12 +211,8 @@ export const MailClubFormulasGrid: React.FC<MailClubFormulasGridProps> = ({
           const accentTextClass = isCrimsonCard ? 'text-[#B82E3D]' : 'text-[#21463A]';
           const accentBgClass = isCrimsonCard ? 'bg-[#B82E3D]' : 'bg-[#21463A]';
           const accentHoverBgClass = isCrimsonCard ? 'hover:bg-[#9C2331]' : 'hover:bg-[#19362C]';
-          const softPanelBgClass = isCrimsonCard
-            ? 'bg-[#FDF2F4] border-[#F0CCD3]'
-            : 'bg-[#EEF6F3] border-[#C5DDD4]';
-          const outlineBtnClass = isCrimsonCard
-            ? 'border-[#B82E3D]/60 text-[#B82E3D] hover:bg-[#FDF2F4]'
-            : 'border-[#21463A]/60 text-[#21463A] hover:bg-[#EEF6F3]';
+          const softPanelBgClass = 'bg-[#EEF6F3] border-[#C5DDD4]';
+          const outlineBtnClass = 'border-[#21463A]/60 text-[#21463A] hover:bg-[#EEF6F3]';
           const cleanedBadge = (formula.badge || '').replace(/^\s*formule\s+/i, '').trim();
 
           return (
@@ -254,11 +243,7 @@ export const MailClubFormulasGrid: React.FC<MailClubFormulasGridProps> = ({
                   <div className="space-y-1.5">
                     {hasValidImage ? (
                       <div
-                        className={`rounded-2xl border overflow-hidden transition-colors ${
-                          isCrimsonCard
-                            ? 'bg-[#FDF7F7] border-[#EED2D7]'
-                            : 'bg-[#F5F9F7] border-[#D3E2DC]'
-                        }`}
+                        className="rounded-2xl border overflow-hidden transition-colors bg-[#F5F9F7] border-[#D3E2DC]"
                       >
                         <button
                           type="button"
@@ -523,10 +508,8 @@ export const MailClubFormulasGrid: React.FC<MailClubFormulasGridProps> = ({
                               <div className="space-y-1.5">
                                 {oneTimePlans.map((planId) => {
                                   const isSelected = chosenOneTimePlan === planId;
-                                  const rowLabel =
-                                    planId === 'fixed_3_months' ? 'Pack 3 mois' : 'À l’unité';
-                                  const rowPrice =
-                                    planId === 'fixed_3_months' ? price3mCents : price1mCents;
+                                  const rowLabel = 'À l’unité';
+                                  const rowPrice = price1mCents;
                                   return oneTimePlans.length > 1 ? (
                                     <button
                                       key={planId}
@@ -539,9 +522,7 @@ export const MailClubFormulasGrid: React.FC<MailClubFormulasGridProps> = ({
                                       }
                                       className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border text-left transition-colors cursor-pointer ${
                                         isSelected
-                                          ? isCrimsonCard
-                                            ? 'bg-[#FDF2F4] border-[#E8BDC6] text-[#1E1B18]'
-                                            : 'bg-[#EEF6F3] border-[#BDD7CC] text-[#1E1B18]'
+                                          ? 'bg-[#EEF6F3] border-[#BDD7CC] text-[#1E1B18]'
                                           : 'bg-white border-transparent hover:bg-[#FAF7F2] text-[#5C534A]'
                                       }`}
                                     >
@@ -637,18 +618,29 @@ export const MailClubFormulasGrid: React.FC<MailClubFormulasGridProps> = ({
                     validItemCount > 0
                       ? `Découvrir les ${validItemCount} produit${validItemCount > 1 ? 's' : ''} inclus`
                       : 'Découvrir le contenu';
-                  const displayedContentsLabel =
-                    (formula.contentsLabel || '').trim() || defaultContentsLabel;
+                  const rawLabel = (formula.contentsLabel || '').trim() || defaultContentsLabel;
+                  const nextMonthOnly = (planSchedule.startMonthLabel || '').split(' ')[0] || '';
+                  const displayedContentsLabel = nextMonthOnly
+                    ? rawLabel.replace(
+                        /(\b(?:de|d['’])\s*)(janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|septembre|octobre|novembre|décembre|decembre)(\s+\d{4})?\b/gi,
+                        (_m, prefix: string, _oldMonth: string, maybeYear?: string) => {
+                          const normalizedPrefix =
+                            /^[aeiouhâêîôûéè]/i.test(nextMonthOnly) ? "d’" : 'de ';
+                          const keepsCap = /^[A-ZÉ]/.test(_oldMonth);
+                          const targetMonth = keepsCap
+                            ? nextMonthOnly.charAt(0).toUpperCase() + nextMonthOnly.slice(1).toLowerCase()
+                            : nextMonthOnly.toLowerCase();
+                          const yearPart = maybeYear ? ` ${planSchedule.startYear}` : '';
+                          return `${normalizedPrefix}${targetMonth}${yearPart}`;
+                        }
+                      )
+                    : rawLabel;
 
                   return (
                     <div className="pt-2.5 sm:pt-3">
                       {isDirectEditing ? (
                         <div
-                          className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border ${
-                            isCrimsonCard
-                              ? 'bg-[#FDF2F4] border-[#F3C6CE] text-[#B82E3D]'
-                              : 'bg-[#EEF6F3] border-[#C5DDD4] text-[#21463A]'
-                          }`}
+                          className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border bg-[#EEF6F3] border-[#C5DDD4] text-[#21463A]"
                         >
                           <div className="flex-1 min-w-0">
                             <DirectText
@@ -681,9 +673,7 @@ export const MailClubFormulasGrid: React.FC<MailClubFormulasGridProps> = ({
                           }
                           className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
                             isContentOpen
-                              ? isCrimsonCard
-                                ? 'bg-[#FDF2F4] border-[#F3C6CE] text-[#B82E3D]'
-                                : 'bg-[#EEF6F3] border-[#C5DDD4] text-[#21463A]'
+                              ? 'bg-[#EEF6F3] border-[#C5DDD4] text-[#21463A]'
                               : 'bg-[#FAF7F2] hover:bg-[#F3ECE2] border-[#E5DDD0] text-[#37322D]'
                           }`}
                         >
